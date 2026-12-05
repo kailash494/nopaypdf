@@ -149,92 +149,200 @@ require_once __DIR__ . '/../includes/header.php';
                 </p>
             </div>
 
-            <!-- OCR Settings Card -->
-            <div class="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-xs space-y-6">
-                <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
-                    <i data-lucide="settings-2" class="w-4 h-4 text-blue-600"></i>
-                    <span>OCR Recognition Settings</span>
-                </h3>
+            <!-- OCR Workspace: Preview + Settings -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    
-                    <!-- Language Selection -->
-                    <div class="space-y-1.5">
-                        <label for="ocr-language-select" class="block text-xs font-semibold text-slate-700">Document Language:</label>
-                        <select id="ocr-language-select" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-medium text-slate-800 bg-white focus:ring-2 focus:ring-blue-500 focus:outline-hidden">
-                            <option value="eng" selected>English (Default)</option>
-                            <option value="spa">Spanish (Español)</option>
-                            <option value="fra">French (Français)</option>
-                            <option value="deu">German (Deutsch)</option>
-                            <option value="ita">Italian (Italiano)</option>
-                            <option value="por">Portuguese (Português)</option>
-                            <option value="ara">Arabic (العربية)</option>
-                            <option value="hin">Hindi (हिन्दी)</option>
-                            <option value="chi_sim">Chinese Simplified (简体中文)</option>
-                        </select>
-                        <p class="text-[11px] text-slate-400">Loads neural LSTM traineddata locally into browser memory.</p>
+                <!-- Live Page Preview Column (5 cols) -->
+                <div class="lg:col-span-5 bg-white rounded-3xl border border-slate-200/80 p-5 shadow-xs space-y-4">
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="eye" class="w-4 h-4 text-blue-600"></i>
+                            <span>Document Preview</span>
+                        </h3>
+                        <div class="flex items-center gap-1.5 text-xs">
+                            <button
+                                type="button"
+                                id="ocr-prev-page-btn"
+                                aria-label="Previous preview page"
+                                class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold disabled:opacity-40 cursor-pointer"
+                            >Prev</button>
+                            <span id="ocr-preview-page-label" class="px-2 font-semibold text-slate-600 tabular-nums">1 / 1</span>
+                            <button
+                                type="button"
+                                id="ocr-next-page-btn"
+                                aria-label="Next preview page"
+                                class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold disabled:opacity-40 cursor-pointer"
+                            >Next</button>
+                        </div>
                     </div>
 
-                    <!-- Scan Quality / DPI -->
-                    <div class="space-y-1.5">
-                        <label for="ocr-dpi-select" class="block text-xs font-semibold text-slate-700">Recognition Quality:</label>
-                        <select id="ocr-dpi-select" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-medium text-slate-800 bg-white focus:ring-2 focus:ring-blue-500 focus:outline-hidden">
-                            <option value="250" selected>Accurate (250 DPI) &bull; Recommended for scans</option>
-                            <option value="180">Fast (180 DPI) &bull; High speed for clean text</option>
-                        </select>
-                        <p class="text-[11px] text-slate-400">Higher DPI improves detection of small fonts and faded characters.</p>
+                    <div id="ocr-preview-stage" class="bg-slate-100 rounded-2xl p-4 min-h-[280px] flex items-center justify-center border border-slate-200/60 overflow-hidden">
+                        <canvas id="ocr-preview-canvas" class="max-w-full max-h-[340px] rounded shadow-sm bg-white block"></canvas>
                     </div>
 
-                </div>
-
-                <!-- Page Range Selector -->
-                <div class="space-y-2 pt-2 border-t border-slate-100">
-                    <span class="block text-xs font-semibold text-slate-700">Pages to Recognize:</span>
-                    <div class="flex items-center gap-5 text-xs font-medium text-slate-700">
-                        <label class="flex items-center gap-1.5 cursor-pointer">
-                            <input type="radio" name="ocr-scope" value="all" checked class="accent-blue-600">
-                            <span>All Pages</span>
-                        </label>
-                        <label class="flex items-center gap-1.5 cursor-pointer">
-                            <input type="radio" name="ocr-scope" value="custom" class="accent-blue-600">
-                            <span>Custom Page Range</span>
-                        </label>
-                    </div>
-                    <input
-                        type="text"
-                        id="ocr-custom-range-input"
-                        aria-label="Custom OCR page range"
-                        placeholder="e.g. 1-3, 5"
-                        class="hidden w-full max-w-sm px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 focus:ring-2 focus:ring-blue-500"
+                    <button
+                        type="button"
+                        id="ocr-quick-page-btn"
+                        class="w-full py-2.5 px-4 rounded-xl border border-blue-200 bg-blue-50/70 hover:bg-blue-100/70 text-blue-700 font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
                     >
+                        <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                        <span>Recognize Current Page Only</span>
+                    </button>
                 </div>
 
-                <!-- Output Formats -->
-                <div class="space-y-2 pt-2 border-t border-slate-100">
-                    <span class="block text-xs font-semibold text-slate-700">Generated Outputs:</span>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-2.5">
-                            <i data-lucide="file-check" class="w-4 h-4 text-blue-600"></i>
-                            <span class="font-bold text-slate-800">Searchable PDF (.pdf)</span>
-                            <span class="text-[11px] text-slate-500 ml-auto">Invisible text layer</span>
+                <!-- OCR Settings Card (7 cols) -->
+                <div class="lg:col-span-7 bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-xs space-y-6">
+                    <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                        <i data-lucide="settings-2" class="w-4 h-4 text-blue-600"></i>
+                        <span>OCR Recognition Settings</span>
+                    </h3>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+                        <!-- Language Selection (62 languages + search filter) -->
+                        <div class="space-y-2">
+                            <label for="ocr-language-select" class="block text-xs font-semibold text-slate-700">Document Language (62 Supported):</label>
+                            <label for="ocr-lang-search" class="sr-only">Filter OCR languages</label>
+                            <input
+                                type="search"
+                                id="ocr-lang-search"
+                                name="ocr_lang_search"
+                                aria-label="Filter OCR languages"
+                                placeholder="Search 62 languages (e.g. Spanish, Arabic, Japanese)..."
+                                class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 bg-slate-50/60 focus:bg-white focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                            >
+                            <select id="ocr-language-select" name="ocr_language" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-medium text-slate-800 bg-white focus:ring-2 focus:ring-blue-500 focus:outline-hidden">
+                                <option value="eng" selected>English</option>
+                                <option value="spa">Spanish (Español)</option>
+                                <option value="fra">French (Français)</option>
+                                <option value="deu">German (Deutsch)</option>
+                                <option value="ita">Italian (Italiano)</option>
+                                <option value="por">Portuguese (Português)</option>
+                                <option value="nld">Dutch (Nederlands)</option>
+                                <option value="pol">Polish (Polski)</option>
+                                <option value="rus">Russian (Русский)</option>
+                                <option value="ukr">Ukrainian (Українська)</option>
+                                <option value="ara">Arabic (العربية)</option>
+                                <option value="fas">Persian (فارسی)</option>
+                                <option value="urd">Urdu (اردو)</option>
+                                <option value="heb">Hebrew (עברית)</option>
+                                <option value="hin">Hindi (हिन्दी)</option>
+                                <option value="ben">Bengali (বাংলা)</option>
+                                <option value="mar">Marathi (मराठी)</option>
+                                <option value="tam">Tamil (தமிழ்)</option>
+                                <option value="tel">Telugu (తెలుగు)</option>
+                                <option value="guj">Gujarati (ગુજરાતી)</option>
+                                <option value="kan">Kannada (ಕನ್ನಡ)</option>
+                                <option value="mal">Malayalam (മലയാളം)</option>
+                                <option value="pan">Punjabi (ਪੰਜਾਬੀ)</option>
+                                <option value="nep">Nepali (नेपाली)</option>
+                                <option value="sin">Sinhala (සිංහල)</option>
+                                <option value="chi_sim">Chinese Simplified (简体中文)</option>
+                                <option value="chi_tra">Chinese Traditional (繁體中文)</option>
+                                <option value="jpn">Japanese (日本語)</option>
+                                <option value="kor">Korean (한국어)</option>
+                                <option value="tha">Thai (ไทย)</option>
+                                <option value="vie">Vietnamese (Tiếng Việt)</option>
+                                <option value="ind">Indonesian (Bahasa Indonesia)</option>
+                                <option value="msa">Malay (Bahasa Melayu)</option>
+                                <option value="tgl">Tagalog / Filipino</option>
+                                <option value="khm">Khmer (ខ្មែរ)</option>
+                                <option value="mya">Burmese (မြန်မာ)</option>
+                                <option value="tur">Turkish (Türkçe)</option>
+                                <option value="ell">Greek (Ελληνικά)</option>
+                                <option value="ces">Czech (Čeština)</option>
+                                <option value="slk">Slovak (Slovenčina)</option>
+                                <option value="slv">Slovenian (Slovenščina)</option>
+                                <option value="hun">Hungarian (Magyar)</option>
+                                <option value="ron">Romanian (Română)</option>
+                                <option value="bul">Bulgarian (Български)</option>
+                                <option value="hrv">Croatian (Hrvatski)</option>
+                                <option value="srp">Serbian (Српски)</option>
+                                <option value="swe">Swedish (Svenska)</option>
+                                <option value="nor">Norwegian (Norsk)</option>
+                                <option value="dan">Danish (Dansk)</option>
+                                <option value="fin">Finnish (Suomi)</option>
+                                <option value="isl">Icelandic (Íslenska)</option>
+                                <option value="est">Estonian (Eesti)</option>
+                                <option value="lav">Latvian (Latviešu)</option>
+                                <option value="lit">Lithuanian (Lietuvių)</option>
+                                <option value="cat">Catalan (Català)</option>
+                                <option value="eus">Basque (Euskara)</option>
+                                <option value="glg">Galician (Galego)</option>
+                                <option value="afr">Afrikaans</option>
+                                <option value="sqi">Albanian (Shqip)</option>
+                                <option value="mlt">Maltese (Malti)</option>
+                                <option value="amh">Amharic (አማርኛ)</option>
+                                <option value="swa">Swahili (Kiswahili)</option>
+                            </select>
+                            <p id="ocr-lang-count-hint" class="text-[11px] text-slate-400">Showing all 62 neural LSTM language models (loaded locally).</p>
                         </div>
-                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-2.5">
-                            <i data-lucide="file-text" class="w-4 h-4 text-emerald-600"></i>
-                            <span class="font-bold text-slate-800">Plain Text File (.txt)</span>
-                            <span class="text-[11px] text-slate-500 ml-auto">Full UTF-8 export</span>
+
+                        <!-- Scan Quality / DPI -->
+                        <div class="space-y-1.5">
+                            <label for="ocr-dpi-select" class="block text-xs font-semibold text-slate-700">Recognition Quality:</label>
+                            <select id="ocr-dpi-select" name="ocr_dpi" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-medium text-slate-800 bg-white focus:ring-2 focus:ring-blue-500 focus:outline-hidden">
+                                <option value="250" selected>Accurate (250 DPI) &bull; Recommended for scans</option>
+                                <option value="180">Fast (180 DPI) &bull; High speed for clean text</option>
+                            </select>
+                            <p class="text-[11px] text-slate-400">Higher DPI improves detection of small fonts and faded characters.</p>
+                        </div>
+
+                    </div>
+
+                    <!-- Page Range Selector -->
+                    <div class="space-y-2 pt-2 border-t border-slate-100">
+                        <span class="block text-xs font-semibold text-slate-700">Pages to Recognize:</span>
+                        <div class="flex items-center gap-5 text-xs font-medium text-slate-700">
+                            <label for="ocr-scope-all" class="flex items-center gap-1.5 cursor-pointer">
+                                <input type="radio" id="ocr-scope-all" name="ocr-scope" value="all" checked class="accent-blue-600">
+                                <span>All Pages</span>
+                            </label>
+                            <label for="ocr-scope-custom" class="flex items-center gap-1.5 cursor-pointer">
+                                <input type="radio" id="ocr-scope-custom" name="ocr-scope" value="custom" class="accent-blue-600">
+                                <span>Custom Page Range</span>
+                            </label>
+                        </div>
+                        <input
+                            type="text"
+                            id="ocr-custom-range-input"
+                            name="ocr_custom_range"
+                            aria-label="Custom OCR page range"
+                            placeholder="e.g. 1-3, 5"
+                            class="hidden w-full max-w-sm px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 focus:ring-2 focus:ring-blue-500"
+                        >
+                    </div>
+
+                    <!-- Output Formats -->
+                    <div class="space-y-2 pt-2 border-t border-slate-100">
+                        <span class="block text-xs font-semibold text-slate-700">Generated Outputs:</span>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                            <label for="ocr-export-pdf-chk" class="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-blue-300 flex items-center gap-2.5 cursor-pointer transition-colors">
+                                <input type="checkbox" id="ocr-export-pdf-chk" name="ocr_export_pdf" checked class="accent-blue-600">
+                                <i data-lucide="file-check" class="w-4 h-4 text-blue-600 shrink-0"></i>
+                                <span class="font-bold text-slate-800">Searchable PDF (.pdf)</span>
+                                <span class="text-[11px] text-slate-500 ml-auto">Text layer</span>
+                            </label>
+                            <label for="ocr-export-txt-chk" class="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-emerald-300 flex items-center gap-2.5 cursor-pointer transition-colors">
+                                <input type="checkbox" id="ocr-export-txt-chk" name="ocr_export_txt" checked class="accent-emerald-600">
+                                <i data-lucide="file-text" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+                                <span class="font-bold text-slate-800">Plain Text (.txt)</span>
+                                <span class="text-[11px] text-slate-500 ml-auto">Full UTF-8</span>
+                            </label>
                         </div>
                     </div>
+
+                    <!-- Primary Action Button -->
+                    <button
+                        type="button"
+                        id="start-ocr-btn"
+                        class="w-full py-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                        <i data-lucide="scan-text" class="w-4 h-4"></i>
+                        <span>Start In-Browser OCR</span>
+                    </button>
                 </div>
 
-                <!-- Primary Action Button -->
-                <button
-                    type="button"
-                    id="start-ocr-btn"
-                    class="w-full py-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                >
-                    <i data-lucide="scan-text" class="w-4 h-4"></i>
-                    <span>Start In-Browser OCR</span>
-                </button>
             </div>
 
             <!-- Live Progress Card -->
@@ -305,7 +413,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <div id="non-latin-notice" class="hidden p-3.5 bg-amber-50 border border-amber-200 rounded-2xl flex items-start gap-2.5 text-xs text-amber-900">
                     <i data-lucide="info" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
                     <p class="leading-relaxed">
-                        <strong>Encoding Notice:</strong> Full UTF-8 non-Latin text is completely preserved in your <strong>Extracted Text (.txt)</strong> download. Standard PDF Helvetica indexing embeds alphanumeric Latin coordinates in the PDF layer.
+                        <strong>Unicode Font Notice:</strong> Full UTF-8 text is completely preserved in your <strong>Plain Text (.txt)</strong> download and Recognized Text Preview. Latin-Extended, Cyrillic, and Greek glyphs are indexed via embedded Liberation Sans, while unsupported CJK/Arabic/Indic scripts are omitted from the invisible PDF overlay.
                     </p>
                 </div>
 
@@ -362,6 +470,7 @@ require_once __DIR__ . '/../includes/header.php';
 $extraScripts = [
     'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
     'https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js',
+    'https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js',
     'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js',
     '/assets/js/pdf-render.js?v=' . APP_VERSION,
     '/assets/js/tools/ocr-pdf.js?v=' . APP_VERSION,

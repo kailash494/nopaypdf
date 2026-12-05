@@ -740,29 +740,61 @@ const TOOL_SPECS = [
     {
         slug: 'compress-pdf',
         run: () => `
-            const f = await window.__makeSamplePdfFile('CompressMe.pdf', 1);
+            // Build PDF with selectable vector text + high-res 1200x800 JPEG photo (over 144 DPI)
+            const c = document.createElement('canvas');
+            c.width = 1200; c.height = 800;
+            const ctx = c.getContext('2d');
+            for (let y = 0; y < 800; y += 20) {
+                for (let x = 0; x < 1200; x += 20) {
+                    ctx.fillStyle = 'rgb(' + ((x * 3) % 255) + ',' + ((y * 5) % 255) + ',' + (((x + y) * 7) % 255) + ')';
+                    ctx.fillRect(x, y, 20, 20);
+                }
+            }
+            const hiBlob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.96));
+            const doc = await window.PDFLib.PDFDocument.create();
+            const p = doc.addPage([612, 792]);
+            const emb = await doc.embedJpg(await hiBlob.arrayBuffer());
+            p.drawImage(emb, { x: 50, y: 380, width: 200, height: 133 });
+            p.drawText('SHARP VECTOR TEXT 2026', { x: 50, y: 300, size: 22, color: window.PDFLib.rgb(0, 0, 0) });
+            const srcBytes = await doc.save();
+            const f = new File([srcBytes], 'CompressPhotoAndVector.pdf', { type: 'application/pdf' });
+
             window.__feedFiles('#compress-file-input', [f]);
             await window.__waitForVisible('#compress-workspace');
             await new Promise((r) => setTimeout(r, 350));
+
+            // 1. Default Smart Hybrid Compress (keeps vector text + downsamples image)
             document.getElementById('compress-submit-btn').click();
-            await window.__waitForVisible('#result-view', 25000);
+            await window.__waitForVisible('#result-view', 30000);
+            document.getElementById('download-compressed-btn').click();
+            const dlHybrid = await window.__readLastDownload();
+            if (!dlHybrid || !dlHybrid.filename.endsWith('.pdf') || !dlHybrid.ascii.startsWith('%PDF-')) {
+                throw new Error('Invalid compress hybrid export: ' + JSON.stringify(dlHybrid));
+            }
+            if (dlHybrid.size >= srcBytes.byteLength) {
+                throw new Error('Smart Hybrid did not shrink high-DPI JPEG PDF (' + dlHybrid.size + ' vs ' + srcBytes.byteLength + ')');
+            }
+            const pdfJsDoc = await window.pdfjsLib.getDocument({ data: dlHybrid.bytes.slice(0) }).promise;
+            const tc = await (await pdfJsDoc.getPage(1)).getTextContent();
+            const extractedStr = tc.items.map((it) => it.str).join(' ');
+            await pdfJsDoc.destroy();
+            if (!extractedStr.includes('SHARP VECTOR TEXT 2026')) {
+                throw new Error('Smart Hybrid lost selectable vector text: ' + extractedStr);
+            }
+
+            // 2. Flatten preset check + original fallback presence
+            document.querySelector('input[name="compression-preset"][value="balanced"]').click();
+            document.getElementById('compress-submit-btn').click();
+            await window.__waitForVisible('#result-view', 30000);
             document.getElementById('download-compressed-btn').click();
             const dlBalanced = await window.__readLastDownload();
             if (!dlBalanced || !dlBalanced.filename.endsWith('.pdf') || !dlBalanced.ascii.startsWith('%PDF-')) {
                 throw new Error('Invalid compress balanced export: ' + JSON.stringify(dlBalanced));
             }
-
-            document.querySelector('input[name="compression-preset"][value="lossless"]').click();
-            document.getElementById('compress-submit-btn').click();
-            await window.__waitForVisible('#result-view', 30000);
-            document.getElementById('download-compressed-btn').click();
-            const dlLossless = await window.__readLastDownload();
-            if (!dlLossless || !dlLossless.filename.endsWith('.pdf') || !dlLossless.ascii.startsWith('%PDF-')) {
-                throw new Error('Invalid compress lossless export: ' + JSON.stringify(dlLossless));
-            }
             return {
+                origSize: srcBytes.byteLength,
+                hybridSize: dlHybrid.size,
                 balancedSize: dlBalanced.size,
-                losslessSize: dlLossless.size,
                 hasOrigBtn: Boolean(document.getElementById('download-original-btn')),
             };
         `,
@@ -770,13 +802,22 @@ const TOOL_SPECS = [
     {
         slug: 'protect-pdf',
         run: () => `
-            const f = await window.__makeSamplePdfFile('SecretDoc.pdf', 1);
-            window.__feedFiles('#protect-file-input', [f]);
+            const f1 = await window.__makeSamplePdfFile('SecretOne.pdf', 1);
+            window.__feedFiles('#protect-file-input', [f1]);
             await window.__waitForVisible('#protect-workspace', 25000);
+
             document.getElementById('user-password-input').value = 'Pass1234!';
             document.getElementById('user-password-input').dispatchEvent(new Event('input'));
             document.getElementById('confirm-password-input').value = 'Pass1234!';
             document.getElementById('confirm-password-input').dispatchEvent(new Event('input'));
+
+            // Configure AES-128 + custom granular permissions
+            const encSel = document.getElementById('protect-encryption-level');
+            encSel.value = 'aes-128';
+            encSel.dispatchEvent(new Event('change'));
+            document.getElementById('perm-extract').checked = false;
+            document.getElementById('perm-form').checked = false;
+
             document.getElementById('protect-submit-btn').click();
             await window.__waitForVisible('#result-view', 25000);
             const ownerCard = document.getElementById('auto-owner-pw-card');
@@ -785,11 +826,30 @@ const TOOL_SPECS = [
                 throw new Error('Auto-generated owner key card did not display properly');
             }
             document.getElementById('download-protected-btn').click();
-            const dl = await window.__readLastDownload();
-            if (!dl || !dl.filename.endsWith('.pdf') || !dl.ascii.startsWith('%PDF-')) {
-                throw new Error('Invalid protect-pdf export: ' + JSON.stringify(dl));
+            const dlSingle = await window.__readLastDownload();
+            if (!dlSingle || !dlSingle.filename.endsWith('.pdf') || !dlSingle.ascii.startsWith('%PDF-')) {
+                throw new Error('Invalid protect-pdf single export: ' + JSON.stringify(dlSingle));
             }
-            return { filename: dl.filename, size: dl.size, autoKeyLen: autoKey.length };
+
+            // Add 2nd file for multi-file batch .zip protection under AES-256
+            const f2 = await window.__makeSamplePdfFile('SecretTwo.pdf', 1);
+            encSel.value = 'aes-256';
+            encSel.dispatchEvent(new Event('change'));
+            window.__feedFiles('#add-more-protect-input', [f2]);
+            await new Promise((r) => setTimeout(r, 350));
+            document.getElementById('protect-submit-btn').click();
+            await window.__waitForVisible('#result-view', 30000);
+            document.getElementById('download-protected-btn').click();
+            const dlZip = await window.__readLastDownload();
+            if (!dlZip || !dlZip.filename.endsWith('.zip') || !dlZip.ascii.startsWith('PK')) {
+                throw new Error('Invalid protect-pdf batch ZIP export: ' + JSON.stringify(dlZip));
+            }
+            const loadedZip = await window.JSZip.loadAsync(dlZip.bytes);
+            const zipNames = Object.keys(loadedZip.files).filter((k) => !loadedZip.files[k].dir && k.endsWith('.pdf'));
+            if (zipNames.length !== 2) {
+                throw new Error('Expected 2 encrypted PDFs in batch ZIP, got: ' + JSON.stringify(zipNames));
+            }
+            return { singleSize: dlSingle.size, batchZipCount: zipNames.length, autoKeyLen: autoKey.length };
         `,
     },
     {
@@ -802,25 +862,63 @@ const TOOL_SPECS = [
             window.__feedFiles('#unlock-file-input', [f]);
             await window.__waitForVisible('#status-not-encrypted', 25000);
 
-            const enc = await window.QPDFClient.encryptPdf(ab, { userPassword: 'UnlockMe99', ownerPassword: 'Owner99' });
-            const encFile = new File([enc.outputBytes], 'Locked.pdf', { type: 'application/pdf' });
-            window.__feedFiles('#unlock-file-input', [encFile]);
+            // Create two encrypted PDFs with granular restrictions enabled
+            const enc1 = await window.QPDFClient.encryptPdf(ab, {
+                userPassword: 'UnlockMe99',
+                ownerPassword: 'Owner99',
+                encryptionLevel: 'aes-256',
+                allowPrintHigh: false,
+                allowExtract: false,
+                allowForm: false,
+            });
+            const enc2 = await window.QPDFClient.encryptPdf(ab, {
+                userPassword: 'UnlockMe99',
+                ownerPassword: 'Owner99',
+                encryptionLevel: 'aes-128',
+                allowAnnotate: false,
+            });
+            const encFile1 = new File([enc1.outputBytes], 'LockedOne.pdf', { type: 'application/pdf' });
+            const encFile2 = new File([enc2.outputBytes], 'LockedTwo.pdf', { type: 'application/pdf' });
+
+            window.__feedFiles('#unlock-file-input', [encFile1]);
             await window.__waitForVisible('#status-password-required', 25000);
 
-            // Wrong password check: must show inline input error cleanly with zero console errors
+            // Wrong password check
             document.getElementById('unlock-password-input').value = 'WrongPw123';
             document.getElementById('unlock-submit-btn').click();
             await window.__waitForVisible('#unlock-input-error', 15000);
 
+            // Single unlock + verify restrictions removed card
             document.getElementById('unlock-password-input').value = 'UnlockMe99';
             document.getElementById('unlock-submit-btn').click();
             await window.__waitForVisible('#result-view', 25000);
-            document.getElementById('download-unlocked-btn').click();
-            const dl = await window.__readLastDownload();
-            if (!dl || !dl.filename.endsWith('.pdf') || !dl.ascii.startsWith('%PDF-')) {
-                throw new Error('Invalid unlock-pdf export: ' + JSON.stringify(dl));
+            const badgesCount = document.querySelectorAll('#restrictions-removed-badges > *').length;
+            if (badgesCount < 3) {
+                throw new Error('Expected restrictions-removed-badges to list cleared flags, got: ' + badgesCount);
             }
-            return { filename: dl.filename, size: dl.size };
+            document.getElementById('download-unlocked-btn').click();
+            const dlSingle = await window.__readLastDownload();
+            if (!dlSingle || !dlSingle.filename.endsWith('.pdf') || !dlSingle.ascii.startsWith('%PDF-')) {
+                throw new Error('Invalid unlock-pdf single export: ' + JSON.stringify(dlSingle));
+            }
+
+            // Batch queue unlock -> ZIP export with 2 unlocked PDFs
+            window.__feedFiles('#add-more-unlock-input', [encFile2]);
+            await new Promise((r) => setTimeout(r, 350));
+            document.getElementById('unlock-password-input').value = 'UnlockMe99';
+            document.getElementById('unlock-submit-btn').click();
+            await window.__waitForVisible('#result-view', 30000);
+            document.getElementById('download-unlocked-btn').click();
+            const dlZip = await window.__readLastDownload();
+            if (!dlZip || !dlZip.filename.endsWith('.zip') || !dlZip.ascii.startsWith('PK')) {
+                throw new Error('Invalid unlock-pdf batch ZIP export: ' + JSON.stringify(dlZip));
+            }
+            const loadedZip = await window.JSZip.loadAsync(dlZip.bytes);
+            const zipNames = Object.keys(loadedZip.files).filter((k) => !loadedZip.files[k].dir && k.endsWith('.pdf'));
+            if (zipNames.length !== 2) {
+                throw new Error('Expected 2 unlocked PDFs in ZIP, got: ' + JSON.stringify(zipNames));
+            }
+            return { badgesCount, singleSize: dlSingle.size, batchZipCount: zipNames.length };
         `,
     },
     {
@@ -830,38 +928,105 @@ const TOOL_SPECS = [
             window.__feedFiles('#watermark-file-input', [f]);
             await window.__waitForVisible('#watermark-workspace');
             await new Promise((r) => setTimeout(r, 400));
+
+            // 1. Saved templates roundtrip via localStorage
+            document.getElementById('wm-template-name').value = 'E2EDraft';
+            document.getElementById('wm-save-template-btn').click();
+            const savedRaw = localStorage.getItem('nopaypdf_wm_templates_v1') || '';
+            if (!savedRaw.includes('E2EDraft')) {
+                throw new Error('Saved watermark template not persisted to localStorage');
+            }
+
+            // 2. Unicode watermark + Behind Content underlay + rotation
+            const txtInput = document.getElementById('wm-text-input');
+            txtInput.value = 'CONFIDENTIAL • Zażółć';
+            txtInput.dispatchEvent(new Event('input', { bubbles: true }));
+            document.getElementById('wm-layer-order').value = 'behind';
             const rotInput = document.getElementById('wm-rotation');
             if (rotInput) {
                 rotInput.value = '-45';
                 rotInput.dispatchEvent(new Event('input', { bubbles: true }));
             }
             document.getElementById('watermark-submit-btn').click();
-            await window.__waitForVisible('#result-view', 20000);
+            await window.__waitForVisible('#result-view', 25000);
             document.getElementById('download-watermarked-btn').click();
-            const dl = await window.__readLastDownload();
-            if (!dl || !dl.filename.endsWith('.pdf') || !dl.ascii.startsWith('%PDF-')) {
-                throw new Error('Invalid watermark-pdf export: ' + JSON.stringify(dl));
+            const dlSingle = await window.__readLastDownload();
+            if (!dlSingle || !dlSingle.filename.endsWith('.pdf') || !dlSingle.ascii.startsWith('%PDF-')) {
+                throw new Error('Invalid watermark-pdf underlay export: ' + JSON.stringify(dlSingle));
             }
-            return { filename: dl.filename, size: dl.size };
+
+            // 3. Batch Personalized Watermarks ZIP (2 recipients)
+            document.getElementById('wm-batch-toggle').click();
+            const batchArea = document.getElementById('wm-batch-textarea');
+            batchArea.value = 'Copy 1 - Alice\\nCopy 2 - Bob';
+            document.getElementById('watermark-submit-btn').click();
+            await window.__waitForVisible('#result-view', 25000);
+            document.getElementById('download-watermarked-btn').click();
+            const dlZip = await window.__readLastDownload();
+            if (!dlZip || !dlZip.filename.endsWith('.zip') || !dlZip.ascii.startsWith('PK')) {
+                throw new Error('Invalid watermark-pdf batch ZIP export: ' + JSON.stringify(dlZip));
+            }
+            const loadedZip = await window.JSZip.loadAsync(dlZip.bytes);
+            const zipNames = Object.keys(loadedZip.files).filter((k) => !loadedZip.files[k].dir && k.endsWith('.pdf'));
+            if (zipNames.length !== 2) {
+                throw new Error('Expected 2 personalized watermarked PDFs in ZIP, got: ' + JSON.stringify(zipNames));
+            }
+            document.getElementById('wm-delete-template-btn').click();
+            return { singleSize: dlSingle.size, batchZipCount: zipNames.length };
         `,
     },
     {
         slug: 'page-numbers',
         run: () => `
-            const f = await window.__makeSamplePdfFile('NumberMe.pdf', 2, { rotateDeg: 90 });
+            const f = await window.__makeSamplePdfFile('NumberMe.pdf', 3, { rotateDeg: 90 });
             window.__feedFiles('#page-numbers-file-input', [f]);
             await window.__waitForVisible('#page-numbers-workspace');
             await new Promise((r) => setTimeout(r, 400));
+
+            // 1. Roman Uppercase + Skip First Page (Title Page) + Increase Margins + Mirror Even Pages
+            const fmtSel = document.getElementById('pn-format');
+            fmtSel.value = 'roman-upper';
+            fmtSel.dispatchEvent(new Event('change'));
+            document.getElementById('pn-skip-first-page').checked = true;
+            document.getElementById('pn-mirror-even').checked = true;
+            document.getElementById('pn-increase-margins').checked = true;
             document.getElementById('hdr-left').value = 'Draft Copy';
             document.getElementById('hdr-left').dispatchEvent(new Event('input', { bubbles: true }));
             document.getElementById('page-numbers-submit-btn').click();
-            await window.__waitForVisible('#result-view', 20000);
+            await window.__waitForVisible('#result-view', 25000);
             document.getElementById('download-numbered-btn').click();
-            const dl = await window.__readLastDownload();
-            if (!dl || !dl.filename.endsWith('.pdf') || !dl.ascii.startsWith('%PDF-')) {
-                throw new Error('Invalid page-numbers export: ' + JSON.stringify(dl));
+            const dlRoman = await window.__readLastDownload();
+            if (!dlRoman || !dlRoman.filename.endsWith('.pdf') || !dlRoman.ascii.startsWith('%PDF-')) {
+                throw new Error('Invalid page-numbers Roman export: ' + JSON.stringify(dlRoman));
             }
-            return { filename: dl.filename, size: dl.size };
+            const pDocRoman = await window.pdfjsLib.getDocument({ data: dlRoman.bytes.slice(0) }).promise;
+            const p1Text = (await (await pDocRoman.getPage(1)).getTextContent()).items.map((it) => it.str).join(' ');
+            const p2Text = (await (await pDocRoman.getPage(2)).getTextContent()).items.map((it) => it.str).join(' ');
+            const p3Text = (await (await pDocRoman.getPage(3)).getTextContent()).items.map((it) => it.str).join(' ');
+            await pDocRoman.destroy();
+            if (p1Text.includes('Page I')) {
+                throw new Error('Expected Page 1 to skip page numbering, got: ' + p1Text);
+            }
+            if (!p2Text.includes('Page I') || !p3Text.includes('Page II')) {
+                throw new Error('Expected Page I on p2 and Page II on p3, got: ' + JSON.stringify({ p2Text, p3Text }));
+            }
+
+            // 2. Bates Stamping (EXH-000001)
+            fmtSel.value = 'bates';
+            fmtSel.dispatchEvent(new Event('change'));
+            document.getElementById('pn-skip-first-page').checked = false;
+            document.getElementById('hdr-left').value = '';
+            document.getElementById('page-numbers-submit-btn').click();
+            await window.__waitForVisible('#result-view', 25000);
+            document.getElementById('download-numbered-btn').click();
+            const dlBates = await window.__readLastDownload();
+            const pDocBates = await window.pdfjsLib.getDocument({ data: dlBates.bytes.slice(0) }).promise;
+            const b1Text = (await (await pDocBates.getPage(1)).getTextContent()).items.map((it) => it.str).join(' ');
+            await pDocBates.destroy();
+            if (!b1Text.includes('EXH-000001')) {
+                throw new Error('Expected Bates stamp EXH-000001 on page 1, got: ' + b1Text);
+            }
+            return { romanSize: dlRoman.size, batesTextFound: true };
         `,
     },
     {
@@ -875,7 +1040,13 @@ const TOOL_SPECS = [
             if (!baseCanvas || baseCanvas.width < 100) {
                 throw new Error('Base PDF canvas did not render cleanly');
             }
-            // Test 1st-step Undo
+            // Zoom bar must remain visible on mobile too (no hidden sm:flex regression)
+            const zoomOutBtn = document.getElementById('zoom-out-btn');
+            if (!zoomOutBtn || zoomOutBtn.closest('.hidden')) {
+                throw new Error('Zoom controls are hidden by utility class');
+            }
+
+            // 1. Test 1st-step Undo
             document.querySelector('.tool-btn[data-tool="highlight"]').click();
             await new Promise((r) => setTimeout(r, 150));
             const undoBtn = document.getElementById('undo-btn');
@@ -885,9 +1056,13 @@ const TOOL_SPECS = [
             undoBtn.click();
             await new Promise((r) => setTimeout(r, 150));
 
-            // Test modal input keydown safety (Backspace inside modal does not delete/throw)
+            // 2. Test Type Signature (6 cursive choices + Backspace safety)
             document.getElementById('open-signature-modal-btn').click();
             await window.__waitForVisible('#signature-modal');
+            const fontCount = document.querySelectorAll('.sig-font-choice').length;
+            if (fontCount < 6) {
+                throw new Error('Expected 6 cursive signature font presets, found ' + fontCount);
+            }
             document.getElementById('sig-tab-type-btn').click();
             const typeInput = document.getElementById('sig-type-input');
             typeInput.value = 'Jane Doe Signed';
@@ -896,32 +1071,119 @@ const TOOL_SPECS = [
                 throw new Error('Modal unexpectedly closed on Backspace');
             }
             document.getElementById('apply-signature-btn').click();
-            await new Promise((r) => setTimeout(r, 300));
+            await new Promise((r) => setTimeout(r, 250));
+
+            // 3. Test Upload Signature + Transparent Background Removal
+            document.getElementById('open-signature-modal-btn').click();
+            await window.__waitForVisible('#signature-modal');
+            document.getElementById('sig-tab-upload-btn').click();
+            const sigPng = await window.__makeSamplePngFile('sig-paper.png', 200, 80, 'SIGN');
+            window.__feedFiles('#sig-file-input', [sigPng]);
+            await window.__waitForVisible('#sig-upload-preview-wrap', 10000);
+            await new Promise((r) => setTimeout(r, 250));
+            document.getElementById('apply-signature-btn').click();
+            await new Promise((r) => setTimeout(r, 250));
+
+            // 4. Stamp vector Date (IText) and assert vector text layer survives export
+            document.getElementById('stamp-date-btn').click();
+            await new Promise((r) => setTimeout(r, 200));
+            const todayYear = String(new Date().getFullYear());
+
             document.getElementById('export-pdf-btn').click();
-            await window.__waitForVisible('#result-panel', 20000);
+            await window.__waitForVisible('#result-panel', 25000);
             document.getElementById('download-signed-pdf-btn').click();
             const dl = await window.__readLastDownload();
             if (!dl || !dl.filename.endsWith('.pdf') || !dl.ascii.startsWith('%PDF-')) {
                 throw new Error('Invalid sign-annotate-pdf export: ' + JSON.stringify(dl));
             }
-            return { filename: dl.filename, size: dl.size, baseW: baseCanvas.width, baseH: baseCanvas.height };
+            const pDoc = await window.pdfjsLib.getDocument({ data: dl.bytes.slice(0) }).promise;
+            const signedText = (await (await pDoc.getPage(1)).getTextContent()).items.map((it) => it.str).join(' ');
+            await pDoc.destroy();
+            if (!signedText.includes(todayYear)) {
+                throw new Error('Signed PDF missing vector stamped date text (' + todayYear + '): ' + signedText);
+            }
+            return { filename: dl.filename, size: dl.size, fontCount, vectorDateFound: true };
         `,
     },
     {
         slug: 'grayscale-pdf',
         run: () => `
-            const f = await window.__makeSamplePdfFile('ColorMe.pdf', 1, { rotateDeg: 90 });
+            const f = await window.__makeSamplePdfFile('ColorMe.pdf', 1, { rotateDeg: 90, text: 'VECTOR GRAYSCALE 2026' });
             window.__feedFiles('#pdf-file-input', [f]);
             await window.__waitForVisible('#config-panel');
             await new Promise((r) => setTimeout(r, 400));
+
+            // 1. Default Smart Vector Grayscale: preserves selectable text + rewrites content stream rg -> g
             document.getElementById('convert-grayscale-btn').click();
             await window.__waitForVisible('#result-panel', 25000);
             document.getElementById('download-grayscale-pdf-btn').click();
-            const dl = await window.__readLastDownload();
-            if (!dl || !dl.filename.endsWith('.pdf') || !dl.ascii.startsWith('%PDF-')) {
-                throw new Error('Invalid grayscale-pdf export: ' + JSON.stringify(dl));
+            const dlVector = await window.__readLastDownload();
+            if (!dlVector || !dlVector.filename.endsWith('.pdf') || !dlVector.ascii.startsWith('%PDF-')) {
+                throw new Error('Invalid grayscale-pdf vector export: ' + JSON.stringify(dlVector));
             }
-            return { filename: dl.filename, size: dl.size };
+            const gDoc = await window.pdfjsLib.getDocument({ data: dlVector.bytes.slice(0) }).promise;
+            const gPage = await gDoc.getPage(1);
+            const gText = (await gPage.getTextContent()).items.map((it) => it.str).join(' ');
+            // Use alpha:true canvas so Windows DirectWrite ClearType doesn't add RGB subpixel fringes to black text
+            const vp = gPage.getViewport({ scale: 0.5 });
+            const c = document.createElement('canvas');
+            c.width = Math.max(10, Math.floor(vp.width));
+            c.height = Math.max(10, Math.floor(vp.height));
+            const ctx = c.getContext('2d', { alpha: true });
+            await gPage.render({ canvasContext: ctx, viewport: vp }).promise;
+            const px = ctx.getImageData(0, 0, c.width, c.height).data;
+            await gDoc.destroy();
+            if (!gText.includes('VECTOR GRAYSCALE 2026')) {
+                throw new Error('Vector Grayscale lost selectable text: ' + gText);
+            }
+            let foundShadedGray = false;
+            for (let idx = 0; idx < px.length; idx += 4) {
+                if (px[idx + 3] < 240) continue;
+                if (px[idx] > 40 && px[idx] < 200) foundShadedGray = true;
+                if (Math.abs(px[idx] - px[idx + 1]) > 4 || Math.abs(px[idx + 1] - px[idx + 2]) > 4) {
+                    throw new Error('Color pixel remained after vector grayscale conversion at ' + idx + ': ' + [px[idx], px[idx+1], px[idx+2]]);
+                }
+            }
+            if (!foundShadedGray) {
+                throw new Error('Expected neutral gray rectangle fill (40..200 luminance) in rendered page');
+            }
+            // Also verify decompressed content streams contain rewritten g operator and zero blue rg
+            const libDoc = await window.PDFLib.PDFDocument.load(dlVector.bytes.slice(0));
+            const contentsArr = libDoc.getPages()[0].node.Contents();
+            const streamRefs = contentsArr && typeof contentsArr.size === 'function'
+                ? Array.from({ length: contentsArr.size() }, (_, idx) => contentsArr.get(idx))
+                : [contentsArr];
+            const parts = [];
+            for (const sRef of streamRefs) {
+                const sObj = libDoc.context.lookup(sRef);
+                if (!sObj || !sObj.contents) continue;
+                const flt = sObj.dict.get(window.PDFLib.PDFName.of('Filter'));
+                if (flt === window.PDFLib.PDFName.of('FlateDecode')) {
+                    const ds = new DecompressionStream('deflate');
+                    const w = ds.writable.getWriter();
+                    const rp = new Response(ds.readable).arrayBuffer();
+                    await w.write(sObj.contents);
+                    await w.close();
+                    parts.push(new TextDecoder('latin1').decode(await rp));
+                } else {
+                    parts.push(new TextDecoder('latin1').decode(sObj.contents));
+                }
+            }
+            const streamTxt = parts.join('\\n');
+            if (streamTxt.includes('0.2 0.4 0.8 rg') || !streamTxt.includes('0.3858 g') || !streamTxt.includes('0 g')) {
+                throw new Error('Expected rewritten 0.3858 g / 0 g operators in content stream: ' + streamTxt);
+            }
+
+            // 2. Flatten 1-Bit Binary PNG mode compactness check
+            document.getElementById('tone-threshold').click();
+            document.getElementById('convert-grayscale-btn').click();
+            await window.__waitForVisible('#result-panel', 25000);
+            document.getElementById('download-grayscale-pdf-btn').click();
+            const dlBin = await window.__readLastDownload();
+            if (!dlBin || !dlBin.ascii.startsWith('%PDF-') || dlBin.size > 300000) {
+                throw new Error('1-bit binary grayscale PDF unexpected or bloated: ' + JSON.stringify({ size: dlBin?.size }));
+            }
+            return { vectorSize: dlVector.size, binarySize: dlBin.size, selectableVectorText: true };
         `,
     },
     {
@@ -1015,8 +1277,24 @@ const TOOL_SPECS = [
             const f = new File([await doc.save()], 'ScanMe.pdf', { type: 'application/pdf' });
             window.__feedFiles('#pdf-file-input', [f]);
             await window.__waitForVisible('#ocr-config-panel');
+
+            const langSel = document.getElementById('ocr-language-select');
+            const initialLangCount = langSel.options.length;
+            if (initialLangCount < 60) {
+                throw new Error('Expected >= 60 OCR languages, got ' + initialLangCount);
+            }
+            const searchInput = document.getElementById('ocr-lang-search');
+            searchInput.value = 'Japanese';
+            searchInput.dispatchEvent(new Event('input'));
+            if (langSel.options.length !== 1 || langSel.value !== 'jpn') {
+                throw new Error('Language filter failed for Japanese: ' + langSel.options.length + ' / ' + langSel.value);
+            }
+            searchInput.value = '';
+            searchInput.dispatchEvent(new Event('input'));
+            langSel.value = 'eng';
+
             document.getElementById('ocr-dpi-select').value = '180';
-            document.getElementById('start-ocr-btn').click();
+            document.getElementById('ocr-quick-page-btn').click();
             await window.__waitForVisible('#ocr-result-panel', 45000);
             document.getElementById('download-searchable-pdf-btn').click();
             const dlPdf = await window.__readLastDownload();
@@ -1028,7 +1306,13 @@ const TOOL_SPECS = [
             if (!dlTxt || !dlTxt.filename.endsWith('.txt') || !dlTxt.size) {
                 throw new Error('Invalid ocr-pdf TXT export: ' + JSON.stringify(dlTxt));
             }
-            return { pdfSize: dlPdf.size, txtFile: dlTxt.filename, txtSize: dlTxt.size };
+            const oDoc = await window.pdfjsLib.getDocument({ data: dlPdf.bytes.slice(0) }).promise;
+            const oText = (await (await oDoc.getPage(1)).getTextContent()).items.map((it) => it.str).join(' ');
+            await oDoc.destroy();
+            if (!oText.includes('HELLO') && !oText.includes('2026')) {
+                throw new Error('Searchable PDF overlay missing recognized text HELLO 2026: ' + oText);
+            }
+            return { initialLangCount, pdfSize: dlPdf.size, txtFile: dlTxt.filename, ocrOverlayText: oText.trim() };
         `,
     },
     {

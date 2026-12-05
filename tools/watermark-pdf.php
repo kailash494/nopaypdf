@@ -245,19 +245,49 @@ require_once __DIR__ . '/../includes/header.php';
                             </div>
                         </div>
 
-                        <!-- Placement Mode: Single Anchor vs Tiled Grid -->
+                        <!-- Saved Watermark Templates Bar -->
+                        <div class="pb-3 border-b border-slate-100 space-y-2">
+                            <span class="block text-xs font-semibold text-slate-700">Saved Templates</span>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <select id="wm-template-select" name="wm_template_select" aria-label="Load saved watermark template" class="flex-1 min-w-[140px] px-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white font-medium">
+                                    <option value="">Load saved template...</option>
+                                </select>
+                                <input type="text" id="wm-template-name" name="wm_template_name" aria-label="Template name" placeholder="Template name" class="w-32 px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white">
+                                <button type="button" id="wm-save-template-btn" class="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold text-xs border border-blue-200 transition-colors cursor-pointer">Save</button>
+                                <button type="button" id="wm-delete-template-btn" class="hidden px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs border border-rose-200 transition-colors cursor-pointer" aria-label="Delete selected template">Delete</button>
+                            </div>
+                        </div>
+
+                        <!-- Placement Mode: Single Anchor vs Custom Drag vs Tiled Grid -->
                         <div class="pt-2 border-t border-slate-100 space-y-3">
                             <span class="block text-xs font-semibold text-slate-700">Placement Pattern</span>
 
-                            <div class="grid grid-cols-2 gap-3">
-                                <label class="p-3 rounded-xl border border-blue-600 bg-blue-50/30 cursor-pointer flex items-center gap-2.5 has-checked:border-blue-600 has-checked:bg-blue-50/30">
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                <label class="p-2.5 rounded-xl border border-blue-600 bg-blue-50/30 cursor-pointer flex items-center gap-2 has-checked:border-blue-600 has-checked:bg-blue-50/30">
                                     <input type="radio" name="wm-placement-mode" value="single" checked class="accent-blue-600">
                                     <span class="text-xs font-bold text-slate-800">Single Anchor</span>
                                 </label>
-                                <label class="p-3 rounded-xl border border-slate-200 hover:border-slate-300 cursor-pointer flex items-center gap-2.5 has-checked:border-blue-600 has-checked:bg-blue-50/30">
+                                <label class="p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 cursor-pointer flex items-center gap-2 has-checked:border-blue-600 has-checked:bg-blue-50/30">
+                                    <input type="radio" name="wm-placement-mode" value="custom" class="accent-blue-600">
+                                    <span class="text-xs font-bold text-slate-800">Custom Drag</span>
+                                </label>
+                                <label class="p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 cursor-pointer flex items-center gap-2 has-checked:border-blue-600 has-checked:bg-blue-50/30">
                                     <input type="radio" name="wm-placement-mode" value="tiled" class="accent-blue-600">
                                     <span class="text-xs font-bold text-slate-800">Tiled Grid</span>
                                 </label>
+                            </div>
+
+                            <p id="custom-drag-hint" class="hidden text-[11px] text-blue-700 bg-blue-50 border border-blue-200 rounded-xl px-3 py-2">
+                                Drag the watermark directly on the right preview to position it anywhere, or drag the corner handle to resize.
+                            </p>
+
+                            <!-- Layer Order Toggle -->
+                            <div class="pt-1">
+                                <label for="wm-layer-order" class="block text-xs font-semibold text-slate-700 mb-1">Watermark Layer Order</label>
+                                <select id="wm-layer-order" name="wm_layer_order" class="w-full max-w-xs px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white font-medium">
+                                    <option value="front" selected>In Front of Content (Overlay)</option>
+                                    <option value="behind">Behind Page Content (Underlay)</option>
+                                </select>
                             </div>
 
                             <!-- 3x3 Anchor Grid (Shown when Single Anchor is selected) -->
@@ -294,10 +324,23 @@ require_once __DIR__ . '/../includes/header.php';
                                 <input
                                     type="text"
                                     id="wm-page-ranges-input"
+                                    name="wm_page_ranges"
                                     aria-label="Custom watermark page range"
                                     placeholder="e.g. 1, 3-5, 8"
                                     class="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white"
                                 >
+                            </div>
+                        </div>
+
+                        <!-- Multi-Version Batch Watermark -->
+                        <div class="pt-2 border-t border-slate-100 space-y-2">
+                            <label for="wm-batch-toggle" class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                                <input type="checkbox" id="wm-batch-toggle" name="wm_batch_toggle" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                                <span>Multi-Version Batch Text (1 PDF per line &rarr; ZIP)</span>
+                            </label>
+                            <div id="wm-batch-container" class="hidden space-y-1">
+                                <label for="wm-batch-textarea" class="block text-[11px] text-slate-500">Enter one stamp label per line (exports a ZIP with one watermarked PDF per line):</label>
+                                <textarea id="wm-batch-textarea" name="wm_batch_textarea" rows="3" placeholder="CONFIDENTIAL - Copy 1&#10;CONFIDENTIAL - Copy 2&#10;CONFIDENTIAL - Client Draft" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
                             </div>
                         </div>
 
@@ -321,23 +364,25 @@ require_once __DIR__ . '/../includes/header.php';
                 <!-- Right Column: Live Synchronized Preview (5 cols) -->
                 <div class="lg:col-span-5 space-y-4">
                     <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
-                        <div class="flex items-center justify-between">
-                            <span class="text-xs font-bold text-slate-900 uppercase tracking-wider">Page 1 Live Preview</span>
-                            <span class="text-[10px] text-blue-700 bg-blue-50 px-2 py-0.5 rounded font-semibold border border-blue-200">
-                                Interactive
-                            </span>
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <span class="text-xs font-bold text-slate-900 uppercase tracking-wider">Live Preview</span>
+                            <div class="flex items-center gap-1.5 text-xs">
+                                <button type="button" id="wm-prev-page-btn" aria-label="Previous preview page" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold disabled:opacity-40 cursor-pointer">&lsaquo; Prev</button>
+                                <span id="wm-preview-page-label" class="font-semibold text-slate-700 px-1.5">Page 1 of 1</span>
+                                <button type="button" id="wm-next-page-btn" aria-label="Next preview page" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold disabled:opacity-40 cursor-pointer">Next &rsaquo;</button>
+                            </div>
                         </div>
 
                         <!-- Preview Canvas Stack -->
                         <div class="relative w-full bg-slate-100 rounded-xl overflow-hidden flex items-center justify-center p-3 border border-slate-200 min-h-[380px]">
                             <div class="relative shadow-md rounded overflow-hidden" id="preview-wrapper">
                                 <canvas id="preview-page-canvas" class="block w-full h-auto bg-white"></canvas>
-                                <canvas id="preview-watermark-canvas" class="absolute inset-0 pointer-events-none w-full h-full"></canvas>
+                                <canvas id="preview-watermark-canvas" class="absolute inset-0 w-full h-full cursor-move" style="touch-action: none;"></canvas>
                             </div>
                         </div>
 
                         <p class="text-[11px] text-slate-400 text-center">
-                            The watermark updates in real-time as you adjust settings.
+                            Drag directly on the preview to position freely or resize using the corner grip.
                         </p>
                     </div>
                 </div>
@@ -392,6 +437,7 @@ require_once __DIR__ . '/../includes/header.php';
 $extraScripts = [
     'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
     'https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js',
+    'https://unpkg.com/jszip@3.10.1/dist/jszip.min.js',
     'https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js',
     '/assets/js/pdf-render.js?v=' . APP_VERSION,
     '/assets/js/tools/watermark-pdf.js?v=' . APP_VERSION,

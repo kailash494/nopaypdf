@@ -427,6 +427,8 @@
                 blob = blobOrUint8Array;
             } else if (blobOrUint8Array instanceof Uint8Array || ArrayBuffer.isView(blobOrUint8Array)) {
                 blob = new Blob([blobOrUint8Array], { type: mimeType });
+            } else if (blobOrUint8Array instanceof ArrayBuffer) {
+                blob = new Blob([new Uint8Array(blobOrUint8Array)], { type: mimeType });
             } else {
                 console.error('Invalid download payload: must be Blob or Uint8Array');
                 return;

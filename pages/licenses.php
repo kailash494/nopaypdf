@@ -144,6 +144,14 @@ $libraries = [
         'url' => 'https://github.com/google/fonts',
     ],
     [
+        'name' => 'Signature Cursive Typography (Caveat, Dancing Script, Kalam)',
+        'version' => 'STATIC-TTF',
+        'license' => 'SIL Open Font License 1.1',
+        'author' => 'Pablo Impallari & Indian Type Foundry (via Google Fonts)',
+        'purpose' => 'Static cursive and handwriting TrueType fonts (Caveat-Regular, DancingScript-Regular, Kalam-Regular) used alongside Pacifico, Great Vibes, and Sacramento for client-side typed PDF signatures.',
+        'url' => 'https://github.com/googlefonts',
+    ],
+    [
         'name' => '@pdf-lib/fontkit',
         'version' => '1.1.1',
         'license' => 'MIT License',

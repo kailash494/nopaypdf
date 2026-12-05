@@ -142,43 +142,60 @@ require_once __DIR__ . '/../includes/header.php';
 
                         <!-- Tone Mode Selector -->
                         <div class="space-y-2">
-                            <span class="block text-xs font-semibold text-slate-700">Tone Mode:</span>
+                            <span class="block text-xs font-semibold text-slate-700">Conversion Mode:</span>
                             <div class="space-y-2">
-                                <label class="flex items-start gap-3 p-3 rounded-xl border-2 border-blue-600 bg-blue-50/40 cursor-pointer transition-all tone-option-label" data-mode="standard">
-                                    <input type="radio" name="tone-mode" value="standard" checked class="mt-0.5 accent-blue-600">
-                                    <div>
-                                        <span class="block text-xs font-bold text-slate-900">Standard Grayscale</span>
-                                        <span class="block text-[11px] text-slate-500">Perceptual luminance preserving smooth photo and chart gradients.</span>
+                                <label for="tone-vector" class="flex items-start gap-3 p-3 rounded-xl border-2 border-blue-600 bg-blue-50/40 cursor-pointer transition-all tone-option-label" data-mode="vector">
+                                    <input type="radio" id="tone-vector" name="tone-mode" value="vector" checked class="mt-0.5 accent-blue-600">
+                                    <div class="flex-1 min-w-0">
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <span class="text-xs font-bold text-slate-900">Smart Vector Grayscale</span>
+                                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Preserves Selectable Text</span>
+                                        </div>
+                                        <span class="block text-[11px] text-slate-500 mt-0.5">Converts PDF color operators and embedded RGB images to grayscale without flattening vector fonts or paths.</span>
                                     </div>
                                 </label>
 
-                                <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-slate-300 bg-white cursor-pointer transition-all tone-option-label" data-mode="contrast">
-                                    <input type="radio" name="tone-mode" value="contrast" class="mt-0.5 accent-blue-600">
-                                    <div>
-                                        <span class="block text-xs font-bold text-slate-900">High-Contrast Print</span>
-                                        <span class="block text-[11px] text-slate-500">Boosts contrast to keep text pitch black and backgrounds clean white.</span>
-                                    </div>
-                                </label>
+                                <div class="pt-1">
+                                    <span class="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Flatten &amp; Convert (Guaranteed Visual)</span>
+                                    <div class="space-y-2">
+                                        <label for="tone-standard" class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-slate-300 bg-white cursor-pointer transition-all tone-option-label" data-mode="standard">
+                                            <input type="radio" id="tone-standard" name="tone-mode" value="standard" class="mt-0.5 accent-blue-600">
+                                            <div>
+                                                <span class="block text-xs font-bold text-slate-900">Standard Grayscale (Rasterized)</span>
+                                                <span class="block text-[11px] text-slate-500">Perceptual luminance rasterization preserving smooth photo and chart gradients.</span>
+                                            </div>
+                                        </label>
 
-                                <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-slate-300 bg-white cursor-pointer transition-all tone-option-label" data-mode="threshold">
-                                    <input type="radio" name="tone-mode" value="threshold" class="mt-0.5 accent-blue-600">
-                                    <div>
-                                        <span class="block text-xs font-bold text-slate-900">Pure Black & White (Binary)</span>
-                                        <span class="block text-[11px] text-slate-500">Zero gray shades. Maximizes monochrome ink savings and OCR contrast.</span>
+                                        <label for="tone-contrast" class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-slate-300 bg-white cursor-pointer transition-all tone-option-label" data-mode="contrast">
+                                            <input type="radio" id="tone-contrast" name="tone-mode" value="contrast" class="mt-0.5 accent-blue-600">
+                                            <div>
+                                                <span class="block text-xs font-bold text-slate-900">High-Contrast Print</span>
+                                                <span class="block text-[11px] text-slate-500">Boosts contrast to keep text pitch black and backgrounds clean white.</span>
+                                            </div>
+                                        </label>
+
+                                        <label for="tone-threshold" class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-slate-300 bg-white cursor-pointer transition-all tone-option-label" data-mode="threshold">
+                                            <input type="radio" id="tone-threshold" name="tone-mode" value="threshold" class="mt-0.5 accent-blue-600">
+                                            <div>
+                                                <span class="block text-xs font-bold text-slate-900">Pure Black &amp; White (1-Bit Binary)</span>
+                                                <span class="block text-[11px] text-slate-500">Compact 1-bit monochrome PNG export. Maximizes ink savings without file bloat.</span>
+                                            </div>
+                                        </label>
                                     </div>
-                                </label>
+                                </div>
                             </div>
                         </div>
 
                         <!-- Threshold Slider (Visible only for threshold mode) -->
                         <div id="threshold-slider-group" class="hidden space-y-2 pt-2 border-t border-slate-100">
                             <div class="flex items-center justify-between text-xs font-semibold">
-                                <label for="threshold-slider" class="text-slate-700">B&W Threshold:</label>
+                                <label for="threshold-slider" class="text-slate-700">B&amp;W Threshold:</label>
                                 <span id="threshold-val-label" class="text-blue-600 font-bold">160</span>
                             </div>
                             <input
                                 type="range"
                                 id="threshold-slider"
+                                name="threshold_level"
                                 min="80"
                                 max="220"
                                 value="160"
@@ -191,12 +208,12 @@ require_once __DIR__ . '/../includes/header.php';
                             </div>
                         </div>
 
-                        <!-- Output Resolution -->
-                        <div class="space-y-1.5 pt-2 border-t border-slate-100">
-                            <label for="resolution-select" class="block text-xs font-semibold text-slate-700">Resolution / Quality:</label>
-                            <select id="resolution-select" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 bg-white focus:ring-2 focus:ring-blue-500">
-                                <option value="150" selected>Standard (150 DPI) &bull; Balanced speed & size</option>
-                                <option value="220">High (220 DPI) &bull; Sharper text & photos</option>
+                        <!-- Output Resolution (Flatten modes) -->
+                        <div id="resolution-group" class="hidden space-y-1.5 pt-2 border-t border-slate-100">
+                            <label for="resolution-select" class="block text-xs font-semibold text-slate-700">Resolution / Quality (Flatten Modes):</label>
+                            <select id="resolution-select" name="resolution_dpi" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 bg-white focus:ring-2 focus:ring-blue-500">
+                                <option value="150" selected>Standard (150 DPI) &bull; Balanced speed &amp; size</option>
+                                <option value="220">High (220 DPI) &bull; Sharper text &amp; photos</option>
                                 <option value="300">Print Quality (300 DPI) &bull; Professional archival</option>
                             </select>
                         </div>
@@ -205,29 +222,30 @@ require_once __DIR__ . '/../includes/header.php';
                         <div class="space-y-2 pt-2 border-t border-slate-100">
                             <span class="block text-xs font-semibold text-slate-700">Page Range:</span>
                             <div class="flex items-center gap-4 text-xs font-medium text-slate-700">
-                                <label class="flex items-center gap-1.5 cursor-pointer">
-                                    <input type="radio" name="page-scope" value="all" checked class="accent-blue-600">
+                                <label for="scope-all" class="flex items-center gap-1.5 cursor-pointer">
+                                    <input type="radio" id="scope-all" name="page-scope" value="all" checked class="accent-blue-600">
                                     <span>All Pages</span>
                                 </label>
-                                <label class="flex items-center gap-1.5 cursor-pointer">
-                                    <input type="radio" name="page-scope" value="custom" class="accent-blue-600">
+                                <label for="scope-custom" class="flex items-center gap-1.5 cursor-pointer">
+                                    <input type="radio" id="scope-custom" name="page-scope" value="custom" class="accent-blue-600">
                                     <span>Custom Range</span>
                                 </label>
                             </div>
                             <input
                                 type="text"
                                 id="custom-range-input"
+                                name="custom_page_range"
                                 aria-label="Custom grayscale page range"
                                 placeholder="e.g. 1-3, 5"
                                 class="hidden w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 focus:ring-2 focus:ring-blue-500"
                             >
                         </div>
 
-                        <!-- Transparency Info Badge -->
-                        <div class="p-3 bg-amber-50 border border-amber-200/80 rounded-xl flex items-start gap-2.5 text-[11px] text-amber-900">
-                            <i data-lucide="info" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
-                            <p class="leading-relaxed">
-                                Client-side grayscale conversion renders targeted pages into optimized high-resolution monochrome images for 100% universal printer compatibility.
+                        <!-- Mode Info Badge -->
+                        <div class="p-3 bg-blue-50/70 border border-blue-200/80 rounded-xl flex items-start gap-2.5 text-[11px] text-slate-700">
+                            <i data-lucide="info" class="w-4 h-4 text-blue-600 shrink-0 mt-0.5"></i>
+                            <p id="grayscale-mode-note" class="leading-relaxed">
+                                <strong>Smart Vector mode</strong> converts color streams and images in place so your text stays sharp, selectable, and compact. Switch to Flatten modes if a file relies on complex ICC color profiles.
                             </p>
                         </div>
 

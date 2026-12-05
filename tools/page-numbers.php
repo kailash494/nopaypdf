@@ -165,11 +165,16 @@ require_once __DIR__ . '/../includes/header.php';
                                 <!-- Numbering Format -->
                                 <div>
                                     <label for="pn-format" class="block text-xs font-semibold text-slate-700 mb-1.5">Numbering Format</label>
-                                    <select id="pn-format" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white font-medium">
+                                    <select id="pn-format" name="pn_format" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white font-medium">
                                         <option value="page-n-of-total" selected>Page {n} of {total}</option>
                                         <option value="page-n">Page {n}</option>
                                         <option value="n-of-total">{n} / {total}</option>
                                         <option value="n-only">{n} (Number Only)</option>
+                                        <option value="roman-upper">Roman Uppercase (Page I, II, III)</option>
+                                        <option value="roman-lower">Roman Lowercase (i, ii, iii)</option>
+                                        <option value="alpha-upper">Letters Uppercase (A, B, C)</option>
+                                        <option value="alpha-lower">Letters Lowercase (a, b, c)</option>
+                                        <option value="bates">Bates Stamping (EXH-000001)</option>
                                         <option value="custom">Custom Template...</option>
                                     </select>
                                 </div>
@@ -178,14 +183,31 @@ require_once __DIR__ . '/../includes/header.php';
                             <!-- Custom Template Input (Conditional) -->
                             <div id="custom-template-container" class="hidden">
                                 <label for="pn-custom-template" class="block text-xs font-semibold text-slate-700 mb-1">
-                                    Custom Template (use {n} and {total})
+                                    Custom Template (use {n}, {total}, {roman}, {alpha}, {bates:6})
                                 </label>
                                 <input
                                     type="text"
                                     id="pn-custom-template"
+                                    name="pn_custom_template"
                                     value="Doc #{n} of {total}"
                                     class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white"
                                 >
+                            </div>
+
+                            <!-- Bates Options (Conditional) -->
+                            <div id="bates-options-container" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                                <div>
+                                    <label for="pn-bates-prefix" class="block text-[11px] font-semibold text-slate-600 mb-1">Bates Prefix</label>
+                                    <input type="text" id="pn-bates-prefix" name="pn_bates_prefix" value="EXH-" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono">
+                                </div>
+                                <div>
+                                    <label for="pn-bates-digits" class="block text-[11px] font-semibold text-slate-600 mb-1">Zero-Pad Digits</label>
+                                    <input type="number" id="pn-bates-digits" name="pn_bates_digits" value="6" min="2" max="12" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg">
+                                </div>
+                                <div>
+                                    <label for="pn-bates-suffix" class="block text-[11px] font-semibold text-slate-600 mb-1">Bates Suffix</label>
+                                    <input type="text" id="pn-bates-suffix" name="pn_bates_suffix" value="" placeholder="Optional" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono">
+                                </div>
                             </div>
 
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center pt-1">
@@ -197,18 +219,23 @@ require_once __DIR__ . '/../includes/header.php';
                                     <input
                                         type="number"
                                         id="pn-start-number"
+                                        name="pn_start_number"
                                         value="1"
                                         min="1"
-                                        max="9999"
+                                        max="999999"
                                         class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white font-medium"
                                     >
                                 </div>
 
-                                <!-- Skip Cover Page Toggle -->
-                                <div class="pt-4 sm:pt-3">
-                                    <label class="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
-                                        <input type="checkbox" id="pn-skip-first-page" class="w-4 h-4 rounded text-blue-600 accent-blue-600">
+                                <!-- Cover & Layout Toggles -->
+                                <div class="space-y-2 pt-1 sm:pt-3">
+                                    <label for="pn-skip-first-page" class="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
+                                        <input type="checkbox" id="pn-skip-first-page" name="pn_skip_first_page" class="w-4 h-4 rounded text-blue-600 accent-blue-600">
                                         <span>Skip First Page (Cover Page)</span>
+                                    </label>
+                                    <label for="pn-mirror-even" class="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
+                                        <input type="checkbox" id="pn-mirror-even" name="pn_mirror_even" class="w-4 h-4 rounded text-blue-600 accent-blue-600">
+                                        <span>Mirror Left/Right on Even Pages</span>
                                     </label>
                                 </div>
                             </div>
@@ -232,6 +259,8 @@ require_once __DIR__ . '/../includes/header.php';
                                 <div class="flex flex-wrap gap-1.5 pt-1">
                                     <code class="bg-white px-2 py-0.5 rounded border border-blue-200 text-blue-700">{n}</code> <span class="text-slate-500">Page</span>
                                     <code class="bg-white px-2 py-0.5 rounded border border-blue-200 text-blue-700">{total}</code> <span class="text-slate-500">Total</span>
+                                    <code class="bg-white px-2 py-0.5 rounded border border-blue-200 text-blue-700">{roman}</code> <span class="text-slate-500">Roman</span>
+                                    <code class="bg-white px-2 py-0.5 rounded border border-blue-200 text-blue-700">{bates:6}</code> <span class="text-slate-500">Bates</span>
                                     <code class="bg-white px-2 py-0.5 rounded border border-blue-200 text-blue-700">{date}</code> <span class="text-slate-500">Date</span>
                                     <code class="bg-white px-2 py-0.5 rounded border border-blue-200 text-blue-700">{filename}</code> <span class="text-slate-500">File</span>
                                 </div>
@@ -285,27 +314,26 @@ require_once __DIR__ . '/../includes/header.php';
                             <!-- Font Family -->
                             <div>
                                 <label for="pn-font-family" class="block text-xs font-semibold text-slate-700 mb-1">Font</label>
-                                <select id="pn-font-family" class="w-full px-2.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white font-medium">
-                                    <option value="Helvetica" selected>Helvetica</option>
-                                    <option value="TimesRoman">Times Roman</option>
-                                    <option value="Courier">Courier</option>
+                                <select id="pn-font-family" name="pn_font_family" class="w-full px-2.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white font-medium">
+                                    <option value="Helvetica" selected>Helvetica / Sans</option>
+                                    <option value="TimesRoman">Times Roman / Serif</option>
+                                    <option value="Courier">Courier / Mono</option>
+                                    <option value="LiberationSans">Liberation Sans (Unicode)</option>
+                                    <option value="LiberationSerif">Liberation Serif (Unicode)</option>
+                                    <option value="LiberationMono">Liberation Mono (Unicode)</option>
                                 </select>
                             </div>
 
                             <!-- Font Size -->
                             <div>
-                                <label for="pn-font-size" class="block text-xs font-semibold text-slate-700 mb-1">Font Size</label>
-                                <select id="pn-font-size" class="w-full px-2.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white font-medium">
-                                    <option value="9">9 pt (Small)</option>
-                                    <option value="11" selected>11 pt (Standard)</option>
-                                    <option value="14">14 pt (Large)</option>
-                                </select>
+                                <label for="pn-font-size" class="block text-xs font-semibold text-slate-700 mb-1">Font Size (6–36 pt)</label>
+                                <input type="number" id="pn-font-size" name="pn_font_size" min="6" max="36" value="11" class="w-full px-2.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white font-medium">
                             </div>
 
                             <!-- Margin -->
                             <div>
                                 <label for="pn-margin" class="block text-xs font-semibold text-slate-700 mb-1">Edge Margin</label>
-                                <select id="pn-margin" class="w-full px-2.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white font-medium">
+                                <select id="pn-margin" name="pn_margin" class="w-full px-2.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white font-medium">
                                     <option value="20">20 pt (Tight)</option>
                                     <option value="30" selected>30 pt (Standard)</option>
                                     <option value="45">45 pt (Spacious)</option>
@@ -316,10 +344,21 @@ require_once __DIR__ . '/../includes/header.php';
                             <div>
                                 <label for="pn-color" class="block text-xs font-semibold text-slate-700 mb-1">Text Color</label>
                                 <div class="flex items-center gap-1.5">
-                                    <input type="color" id="pn-color" value="#334155" class="w-8 h-8 rounded-lg cursor-pointer border border-slate-300 p-0.5 bg-white">
-                                    <input type="text" id="pn-color-hex" value="#334155" aria-label="Text color hex" class="w-16 px-1.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg font-mono">
+                                    <input type="color" id="pn-color" name="pn_color" value="#334155" class="w-8 h-8 rounded-lg cursor-pointer border border-slate-300 p-0.5 bg-white">
+                                    <input type="text" id="pn-color-hex" name="pn_color_hex" value="#334155" aria-label="Text color hex" class="w-16 px-1.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg font-mono">
                                 </div>
                             </div>
+                        </div>
+
+                        <!-- Increase Document Margins Option -->
+                        <div class="pt-1">
+                            <label for="pn-increase-margins" class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:border-blue-300 cursor-pointer transition-colors text-xs">
+                                <input type="checkbox" id="pn-increase-margins" name="pn_increase_margins" class="mt-0.5 w-4 h-4 rounded text-blue-600 accent-blue-600">
+                                <span>
+                                    <strong class="block font-semibold text-slate-800">Increase Document Margins</strong>
+                                    <span class="text-slate-500">Scale page content inward cleanly so headers, footers, and page numbers never overlap text.</span>
+                                </span>
+                            </label>
                         </div>
 
                         <!-- Target Page Selection -->
@@ -365,11 +404,13 @@ require_once __DIR__ . '/../includes/header.php';
                 <!-- Right Column: Live Synchronized Preview (5 cols) -->
                 <div class="lg:col-span-5 space-y-4">
                     <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
-                        <div class="flex items-center justify-between">
-                            <span class="text-xs font-bold text-slate-900 uppercase tracking-wider">Page 1 Live Preview</span>
-                            <span class="text-[10px] text-blue-700 bg-blue-50 px-2 py-0.5 rounded font-semibold border border-blue-200">
-                                Interactive
-                            </span>
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <span class="text-xs font-bold text-slate-900 uppercase tracking-wider">Live Preview</span>
+                            <div class="flex items-center gap-1.5 text-xs">
+                                <button type="button" id="pn-prev-page-btn" aria-label="Previous preview page" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold disabled:opacity-40 cursor-pointer">&lsaquo; Prev</button>
+                                <span id="pn-preview-page-label" class="font-semibold text-slate-700 px-1.5">Page 1 of 1</span>
+                                <button type="button" id="pn-next-page-btn" aria-label="Next preview page" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold disabled:opacity-40 cursor-pointer">Next &rsaquo;</button>
+                            </div>
                         </div>
 
                         <!-- Preview Canvas Stack -->
@@ -436,6 +477,7 @@ require_once __DIR__ . '/../includes/header.php';
 $extraScripts = [
     'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
     'https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js',
+    'https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js',
     '/assets/js/pdf-render.js?v=' . APP_VERSION,
     '/assets/js/tools/page-numbers.js?v=' . APP_VERSION,
 ];

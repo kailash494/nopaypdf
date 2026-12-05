@@ -106,7 +106,7 @@ require_once __DIR__ . '/../includes/header.php';
             id="protect-dropzone"
             class="relative border-2 border-dashed border-slate-300 hover:border-blue-500 bg-white rounded-3xl p-8 sm:p-12 text-center transition-all cursor-pointer shadow-xs hover:shadow-md group"
         >
-            <input type="file" id="protect-file-input" class="hidden" accept=".pdf,application/pdf">
+            <input type="file" id="protect-file-input" class="hidden" multiple accept=".pdf,application/pdf">
 
             <div class="flex flex-col items-center justify-center space-y-4">
                 <div class="w-16 h-16 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center group-hover:scale-105 transition-transform shadow-xs">
@@ -114,15 +114,15 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
                 <div>
                     <h2 class="text-base sm:text-lg font-bold text-slate-900">
-                        Choose a PDF to Protect
+                        Choose PDF File(s) to Protect
                     </h2>
                     <p class="text-xs sm:text-sm text-slate-500 mt-1">
-                        Drag and drop your file here, or <span class="text-blue-600 font-semibold underline">browse files</span>
+                        Drag and drop one or more PDF files here, or <span class="text-blue-600 font-semibold underline">browse files</span>
                     </p>
                 </div>
                 <div class="flex items-center gap-2 text-[11px] font-medium text-slate-400">
                     <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-600"></i>
-                    <span>256-Bit AES Encryption &bull; Password Stays on Your Device</span>
+                    <span>AES-256 / AES-128 Batch Encryption &bull; Password Stays on Your Device</span>
                 </div>
             </div>
         </div>
@@ -131,26 +131,37 @@ require_once __DIR__ . '/../includes/header.php';
         <div id="protect-workspace" class="hidden space-y-6">
 
             <!-- File Header Info Card -->
-            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div class="flex items-center gap-3.5 min-w-0">
-                    <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                        <i data-lucide="file-text" class="w-6 h-6"></i>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div class="flex items-center gap-3.5 min-w-0">
+                        <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                            <i data-lucide="file-text" class="w-6 h-6"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <h3 id="file-name-label" class="text-sm font-bold text-slate-900 truncate">document.pdf</h3>
+                            <p id="file-meta-label" class="text-xs text-slate-500 mt-0.5">0 KB</p>
+                        </div>
                     </div>
-                    <div class="min-w-0">
-                        <h3 id="file-name-label" class="text-sm font-bold text-slate-900 truncate">document.pdf</h3>
-                        <p id="file-meta-label" class="text-xs text-slate-500 mt-0.5">0 KB &bull; 0 pages</p>
-                    </div>
-                </div>
 
-                <div class="flex items-center gap-2 self-end sm:self-auto shrink-0">
-                    <button
-                        type="button"
-                        id="change-file-btn"
-                        class="px-3.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
-                    >
-                        Change File
-                    </button>
+                    <div class="flex items-center gap-2 self-end sm:self-auto shrink-0">
+                        <button
+                            type="button"
+                            id="add-more-protect-btn"
+                            class="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+                        >
+                            + Add More PDFs
+                        </button>
+                        <input type="file" id="add-more-protect-input" class="hidden" multiple accept=".pdf,application/pdf">
+                        <button
+                            type="button"
+                            id="change-file-btn"
+                            class="px-3.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                        >
+                            Replace Queue
+                        </button>
+                    </div>
                 </div>
+                <div id="protect-batch-list" class="hidden space-y-1.5 pt-2 border-t border-slate-100 text-xs"></div>
             </div>
 
             <!-- Password Configuration Panel -->
@@ -158,9 +169,9 @@ require_once __DIR__ . '/../includes/header.php';
                 <div class="flex items-center justify-between">
                     <div>
                         <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Document Password</h3>
-                        <p class="text-xs text-slate-500 mt-0.5">Set the open password required to view this PDF.</p>
+                        <p class="text-xs text-slate-500 mt-0.5">Set the open password required to view the protected PDF(s).</p>
                     </div>
-                    <span class="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 flex items-center gap-1.5">
+                    <span id="protect-enc-badge" class="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 flex items-center gap-1.5">
                         <i data-lucide="lock" class="w-3 h-3"></i>
                         <span>AES-256</span>
                     </span>
@@ -233,60 +244,79 @@ require_once __DIR__ . '/../includes/header.php';
                         <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 group-open:rotate-180 transition-transform"></i>
                     </summary>
 
-                    <div class="p-4 sm:p-5 space-y-4 bg-white border-t border-slate-200">
-                        <!-- Owner Password -->
-                        <div>
-                            <label for="owner-password-input" class="block text-xs font-semibold text-slate-700 mb-1">
-                                Permissions / Owner Password
-                            </label>
-                            <div class="relative max-w-md">
-                                <input
-                                    type="password"
-                                    id="owner-password-input"
-                                    placeholder="Leave blank to auto-generate securely"
-                                    class="w-full px-3.5 py-2 pr-10 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white"
-                                >
-                                <button
-                                    type="button"
-                                    class="btn-toggle-pw absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1"
-                                    data-target="owner-password-input"
-                                    aria-label="Toggle owner password visibility"
-                                >
-                                    <i data-lucide="eye" class="w-4 h-4"></i>
-                                </button>
+                    <div class="p-4 sm:p-5 space-y-5 bg-white border-t border-slate-200">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <!-- Owner Password -->
+                            <div>
+                                <label for="owner-password-input" class="block text-xs font-semibold text-slate-700 mb-1">
+                                    Permissions / Owner Password
+                                </label>
+                                <div class="relative">
+                                    <input
+                                        type="password"
+                                        id="owner-password-input"
+                                        name="owner_password"
+                                        placeholder="Leave blank to auto-generate securely"
+                                        class="w-full px-3.5 py-2 pr-10 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white"
+                                    >
+                                    <button
+                                        type="button"
+                                        class="btn-toggle-pw absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1"
+                                        data-target="owner-password-input"
+                                        aria-label="Toggle owner password visibility"
+                                    >
+                                        <i data-lucide="eye" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+                                <p class="text-[11px] text-slate-400 mt-1">Auto-generated random key if left blank.</p>
                             </div>
-                            <p class="text-[11px] text-slate-400 mt-1">If left empty, a cryptographically secure random master key will be generated automatically.</p>
+
+                            <!-- Encryption Strength Selector -->
+                            <div>
+                                <label for="protect-encryption-level" class="block text-xs font-semibold text-slate-700 mb-1">
+                                    Encryption Level
+                                </label>
+                                <select id="protect-encryption-level" name="encryption_level" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white font-medium">
+                                    <option value="aes-256" selected>AES 256-bit (Recommended)</option>
+                                    <option value="aes-128">AES 128-bit (High Compatibility)</option>
+                                    <option value="rc4-128">RC4 128-bit (Legacy Readers)</option>
+                                </select>
+                                <p class="text-[11px] text-slate-400 mt-1">Use AES 256-bit for modern cryptographic strength.</p>
+                            </div>
                         </div>
 
-                        <!-- Granular Permissions Grid -->
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-                            <!-- Printing -->
-                            <div>
-                                <label for="perm-print" class="block text-xs font-semibold text-slate-700 mb-1">Printing</label>
-                                <select id="perm-print" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white font-medium">
-                                    <option value="full" selected>Full Quality Allowed</option>
-                                    <option value="low">Low Resolution (150 DPI)</option>
-                                    <option value="none">Printing Blocked</option>
-                                </select>
-                            </div>
-
-                            <!-- Text/Image Extraction -->
-                            <div>
-                                <label for="perm-extract" class="block text-xs font-semibold text-slate-700 mb-1">Copying Content</label>
-                                <select id="perm-extract" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white font-medium">
-                                    <option value="y" selected>Copying Allowed</option>
-                                    <option value="n">Copying Blocked</option>
-                                </select>
-                            </div>
-
-                            <!-- Modification -->
-                            <div>
-                                <label for="perm-modify" class="block text-xs font-semibold text-slate-700 mb-1">Modifications</label>
-                                <select id="perm-modify" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white font-medium">
-                                    <option value="all" selected>All Changes Allowed</option>
-                                    <option value="annotate">Annotations & Forms Only</option>
-                                    <option value="none">Editing Blocked</option>
-                                </select>
+                        <!-- 7 Granular Permission Checkboxes -->
+                        <div class="pt-2 border-t border-slate-100 space-y-2">
+                            <span class="block text-xs font-semibold text-slate-700">Allowed Document Permissions</span>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+                                <label for="perm-print-low" class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer hover:border-blue-300">
+                                    <input type="checkbox" id="perm-print-low" name="perm_print_low" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                                    <span class="font-medium text-slate-700">Printing (Low-Res)</span>
+                                </label>
+                                <label for="perm-print-high" class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer hover:border-blue-300">
+                                    <input type="checkbox" id="perm-print-high" name="perm_print_high" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                                    <span class="font-medium text-slate-700">High-Resolution Printing</span>
+                                </label>
+                                <label for="perm-extract" class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer hover:border-blue-300">
+                                    <input type="checkbox" id="perm-extract" name="perm_extract" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                                    <span class="font-medium text-slate-700">Copying Text &amp; Graphics</span>
+                                </label>
+                                <label for="perm-form" class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer hover:border-blue-300">
+                                    <input type="checkbox" id="perm-form" name="perm_form" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                                    <span class="font-medium text-slate-700">Filling Form Fields</span>
+                                </label>
+                                <label for="perm-annotate" class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer hover:border-blue-300">
+                                    <input type="checkbox" id="perm-annotate" name="perm_annotate" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                                    <span class="font-medium text-slate-700">Commenting &amp; Annotations</span>
+                                </label>
+                                <label for="perm-assemble" class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer hover:border-blue-300">
+                                    <input type="checkbox" id="perm-assemble" name="perm_assemble" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                                    <span class="font-medium text-slate-700">Insert / Rotate / Delete Pages</span>
+                                </label>
+                                <label for="perm-modify-other" class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer hover:border-blue-300 sm:col-span-2 lg:col-span-1">
+                                    <input type="checkbox" id="perm-modify-other" name="perm_modify_other" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                                    <span class="font-medium text-slate-700">Modify Document Content</span>
+                                </label>
                             </div>
                         </div>
                     </div>
@@ -325,7 +355,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <div class="bg-white/80 p-4 rounded-xl border border-emerald-200 max-w-md mx-auto text-xs text-slate-600 space-y-2">
                         <div class="flex items-center justify-between">
                             <span class="font-semibold text-slate-700">Encryption:</span>
-                            <span class="font-bold text-emerald-700">AES-256 Bit</span>
+                            <span id="protect-result-enc-label" class="font-bold text-emerald-700">AES-256 Bit</span>
                         </div>
                         <div class="flex items-center justify-between">
                             <span class="font-semibold text-slate-700">Status:</span>
@@ -375,6 +405,7 @@ require_once __DIR__ . '/../includes/header.php';
 <?php
 $extraScripts = [
     '/assets/vendor/qpdf/qpdf.js',
+    'https://unpkg.com/jszip@3.10.1/dist/jszip.min.js',
     '/assets/js/qpdf-client.js?v=' . APP_VERSION,
     '/assets/js/tools/protect-pdf.js?v=' . APP_VERSION,
 ];

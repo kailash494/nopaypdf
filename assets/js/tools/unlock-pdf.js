@@ -1,43 +1,46 @@
 /**
  * NoPayPDF - Unlock PDF Controller
- * Automatic Security Detection & Client-Side Decryption via QPDF WebAssembly
+ * Single & Batch Client-Side QPDF Password Removal & Permissions Stripping
  */
 
 (function () {
     'use strict';
 
-    // DOM Elements
     const dropzone = document.getElementById('unlock-dropzone');
     const fileInput = document.getElementById('unlock-file-input');
     const workspace = document.getElementById('unlock-workspace');
     const fileNameLabel = document.getElementById('file-name-label');
     const fileMetaLabel = document.getElementById('file-meta-label');
+    const batchList = document.getElementById('unlock-batch-list');
+    const addMoreBtn = document.getElementById('add-more-unlock-btn');
+    const addMoreInput = document.getElementById('add-more-unlock-input');
     const changeFileBtn = document.getElementById('change-file-btn');
 
     const statusNotEncrypted = document.getElementById('status-not-encrypted');
     const statusOwnerRestricted = document.getElementById('status-owner-restricted');
     const statusPasswordRequired = document.getElementById('status-password-required');
     const unlockPasswordInput = document.getElementById('unlock-password-input');
-    const togglePwBtn = document.getElementById('btn-toggle-unlock-pw');
-    const inputError = document.getElementById('unlock-input-error');
+    const toggleUnlockPwBtn = document.getElementById('btn-toggle-unlock-pw');
+    const unlockInputError = document.getElementById('unlock-input-error');
 
     const submitBtn = document.getElementById('unlock-submit-btn');
     const progressContainer = document.getElementById('unlock-progress-container');
     const resultView = document.getElementById('result-view');
     const resultSummary = document.getElementById('result-summary');
+    const restrictionsCard = document.getElementById('restrictions-removed-card');
+    const restrictionsBadges = document.getElementById('restrictions-removed-badges');
     const downloadBtn = document.getElementById('download-unlocked-btn');
     const resetBtn = document.getElementById('unlock-reset-btn');
     const errorAlert = document.getElementById('error-alert');
     const errorMessage = document.getElementById('error-message');
     const errorDismissBtn = document.getElementById('error-dismiss-btn');
 
-    // State
     const progress = PDFCore.createProgress(progressContainer);
-    let currentFile = null;
-    let currentBuffer = null;
-    let currentSecurityStatus = null; // { encrypted, unlocked, exitCode }
-    let decryptedBlob = null;
-    let loadSeq = 0;
+    let fileSeq = 0;
+    let queueEntries = []; // { id, file, name, size, buffer, exitCode }
+    let outputPayload = null;
+    let outputFilename = 'unlocked.pdf';
+    let outputMime = 'application/pdf';
 
     function showError(msg) {
         if (!errorAlert || !errorMessage) return;
@@ -50,40 +53,37 @@
     }
 
     function showInputError(msg) {
-        if (!inputError) return;
-        inputError.textContent = msg;
-        inputError.classList.remove('hidden');
+        if (!unlockInputError) return;
+        unlockInputError.textContent = msg;
+        unlockInputError.classList.remove('hidden');
         if (unlockPasswordInput) {
-            unlockPasswordInput.classList.add('border-rose-400', 'focus:ring-rose-500');
+            unlockPasswordInput.classList.add('border-rose-500', 'ring-2', 'ring-rose-200');
         }
     }
 
     function clearInputError() {
-        if (!inputError) return;
-        inputError.classList.add('hidden');
+        if (!unlockInputError) return;
+        unlockInputError.classList.add('hidden');
         if (unlockPasswordInput) {
-            unlockPasswordInput.classList.remove('border-rose-400', 'focus:ring-rose-500');
+            unlockPasswordInput.classList.remove('border-rose-500', 'ring-2', 'ring-rose-200');
         }
     }
 
-    if (errorDismissBtn) errorDismissBtn.addEventListener('click', clearError);
-    if (unlockPasswordInput) unlockPasswordInput.addEventListener('input', clearInputError);
+    if (errorDismissBtn) {
+        errorDismissBtn.addEventListener('click', clearError);
+    }
 
-    // Toggle Password Visibility
-    if (togglePwBtn && unlockPasswordInput) {
-        togglePwBtn.addEventListener('click', () => {
-            const isPassword = unlockPasswordInput.type === 'password';
-            unlockPasswordInput.type = isPassword ? 'text' : 'password';
-            const icon = togglePwBtn.querySelector('i');
-            if (icon) {
-                icon.setAttribute('data-lucide', isPassword ? 'eye-off' : 'eye');
-                if (window.lucide) window.lucide.createIcons();
-            }
+    if (toggleUnlockPwBtn && unlockPasswordInput) {
+        toggleUnlockPwBtn.addEventListener('click', () => {
+            const isPw = unlockPasswordInput.type === 'password';
+            unlockPasswordInput.type = isPw ? 'text' : 'password';
+            toggleUnlockPwBtn.innerHTML = `<i data-lucide="${isPw ? 'eye-off' : 'eye'}" class="w-4 h-4"></i>`;
+            if (typeof lucide !== 'undefined') lucide.createIcons();
         });
     }
 
-    // Enter Key Trigger
     if (unlockPasswordInput) {
+        unlockPasswordInput.addEventListener('input', clearInputError);
         unlockPasswordInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
@@ -92,90 +92,181 @@
         });
     }
 
-    // Ingest Selected File (atomic against rapid replacements)
-    async function loadPdfFile(file) {
+    function renderQueueStatusUI() {
+        if (statusNotEncrypted) statusNotEncrypted.classList.add('hidden');
+        if (statusOwnerRestricted) statusOwnerRestricted.classList.add('hidden');
+        if (statusPasswordRequired) statusPasswordRequired.classList.add('hidden');
+        if (submitBtn) submitBtn.classList.remove('hidden');
+
+        if (queueEntries.length === 0) {
+            workspace.classList.add('hidden');
+            dropzone.classList.remove('hidden');
+            return;
+        }
+
+        const totalBytes = queueEntries.reduce((s, e) => s + e.size, 0);
+        const needPwCount = queueEntries.filter(e => e.exitCode === 0).length;
+        const ownerOnlyCount = queueEntries.filter(e => e.exitCode === 3).length;
+        const openCount = queueEntries.filter(e => e.exitCode === 2).length;
+        const lockedCount = needPwCount + ownerOnlyCount;
+
+        if (queueEntries.length === 1) {
+            const item = queueEntries[0];
+            fileNameLabel.textContent = item.name;
+            fileMetaLabel.textContent = PDFCore.formatBytes(item.size);
+            if (batchList) batchList.classList.add('hidden');
+
+            if (item.exitCode === 2) {
+                if (statusNotEncrypted) statusNotEncrypted.classList.remove('hidden');
+                if (submitBtn) submitBtn.classList.add('hidden');
+            } else if (item.exitCode === 3) {
+                if (statusOwnerRestricted) statusOwnerRestricted.classList.remove('hidden');
+                const span = submitBtn?.querySelector('span');
+                if (span) span.textContent = 'Remove Restrictions Now';
+            } else {
+                if (statusPasswordRequired) statusPasswordRequired.classList.remove('hidden');
+                const span = submitBtn?.querySelector('span');
+                if (span) span.textContent = 'Unlock PDF Document';
+                setTimeout(() => unlockPasswordInput?.focus(), 120);
+            }
+        } else {
+            fileNameLabel.textContent = `${queueEntries.length} PDF files queued`;
+            fileMetaLabel.textContent = `${PDFCore.formatBytes(totalBytes)} total • ${lockedCount} protected`;
+
+            if (batchList) {
+                batchList.classList.remove('hidden');
+                batchList.innerHTML = queueEntries.map((entry) => {
+                    const badge = entry.exitCode === 2
+                        ? { text: 'Already Unlocked', cls: 'bg-emerald-100 text-emerald-800' }
+                        : (entry.exitCode === 3
+                            ? { text: 'Restrictions Only', cls: 'bg-blue-100 text-blue-800' }
+                            : { text: 'Password Required', cls: 'bg-amber-100 text-amber-800' });
+                    return `
+                        <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200">
+                            <div class="min-w-0 flex items-center gap-2">
+                                <span class="font-semibold text-slate-800 truncate max-w-[260px]">${PDFCore.escapeHtml(entry.name)}</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badge.cls}">${badge.text}</span>
+                            </div>
+                            <button type="button" data-remove-id="${PDFCore.escapeHtml(entry.id)}" aria-label="Remove ${PDFCore.escapeHtml(entry.name)}" class="text-slate-400 hover:text-rose-600 p-1">
+                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            if (lockedCount === 0) {
+                if (statusNotEncrypted) statusNotEncrypted.classList.remove('hidden');
+                if (submitBtn) submitBtn.classList.add('hidden');
+            } else {
+                if (ownerOnlyCount > 0 && statusOwnerRestricted) {
+                    statusOwnerRestricted.classList.remove('hidden');
+                }
+                if (needPwCount > 0 && statusPasswordRequired) {
+                    statusPasswordRequired.classList.remove('hidden');
+                }
+                const span = submitBtn?.querySelector('span');
+                if (span) span.textContent = `Unlock ${lockedCount} Protected PDF${lockedCount === 1 ? '' : 's'}`;
+            }
+        }
+
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    async function ingestFiles(files, replace = false) {
         clearError();
         clearInputError();
         if (resultView) resultView.classList.add('hidden');
-        const seq = ++loadSeq;
+        if (restrictionsCard) restrictionsCard.classList.add('hidden');
+        if (unlockPasswordInput) {
+            unlockPasswordInput.value = '';
+            unlockPasswordInput.type = 'password';
+        }
+        if (!files || files.length === 0) return;
 
         try {
-            submitBtn.disabled = true;
-            progress.start('Inspecting document security...');
+            progress.start('Analyzing PDF encryption status...');
+            await QPDFClient.init((msg) => progress.update(20, msg));
 
-            const nextBuffer = await PDFCore.readFileAsArrayBuffer(file);
-            const headText = new TextDecoder('latin1').decode(new Uint8Array(nextBuffer.slice(0, 1024)));
-            if (!headText.includes('%PDF-')) {
-                throw new Error('CORRUPT_OR_INVALID_PDF');
+            if (replace) {
+                queueEntries = [];
             }
 
-            // Pre-initialize QPDF and check security status
-            await QPDFClient.init();
-            const status = await QPDFClient.checkPasswordStatus(nextBuffer);
-
-            if (seq !== loadSeq) return;
-
-            if (status.exitCode !== 0 && status.exitCode !== 2 && status.exitCode !== 3) {
-                throw new Error('CORRUPT_OR_INVALID_PDF');
+            const errs = [];
+            for (const file of files) {
+                try {
+                    const buf = await PDFCore.readFileAsArrayBuffer(file);
+                    const head = new TextDecoder('latin1').decode(buf.slice(0, 1024));
+                    if (!head.includes('%PDF-')) {
+                        throw new Error('Not a valid PDF document.');
+                    }
+                    const status = await QPDFClient.checkPasswordStatus(buf);
+                    queueEntries.push({
+                        id: `unlk-${++fileSeq}`,
+                        file,
+                        name: file.name,
+                        size: file.size,
+                        buffer: buf,
+                        exitCode: status.exitCode,
+                    });
+                } catch (err) {
+                    errs.push(`"${file.name}": ${err.message || 'Unreadable PDF'}`);
+                }
             }
 
-            currentFile = file;
-            currentBuffer = nextBuffer;
-            currentSecurityStatus = status;
-            decryptedBlob = null;
-            if (unlockPasswordInput) {
-                unlockPasswordInput.value = '';
-                unlockPasswordInput.type = 'password';
+            if (errs.length > 0) showError(errs.join(' '));
+
+            if (queueEntries.length > 0) {
+                dropzone.classList.add('hidden');
+                workspace.classList.remove('hidden');
             }
-
-            if (statusNotEncrypted) statusNotEncrypted.classList.add('hidden');
-            if (statusOwnerRestricted) statusOwnerRestricted.classList.add('hidden');
-            if (statusPasswordRequired) statusPasswordRequired.classList.add('hidden');
-
-            fileNameLabel.textContent = file.name;
-            fileMetaLabel.textContent = `${PDFCore.formatBytes(file.size)}`;
-
-            if (status.exitCode === 2) {
-                // Not encrypted at all
-                statusNotEncrypted?.classList.remove('hidden');
-                submitBtn.classList.add('hidden');
-            } else if (status.exitCode === 3) {
-                // Owner restrictions only (no open password needed)
-                statusOwnerRestricted?.classList.remove('hidden');
-                submitBtn.classList.remove('hidden');
-                submitBtn.querySelector('span').textContent = 'Remove Restrictions Now';
-            } else {
-                // Open password required
-                statusPasswordRequired?.classList.remove('hidden');
-                submitBtn.classList.remove('hidden');
-                submitBtn.querySelector('span').textContent = 'Unlock PDF Document';
-                setTimeout(() => unlockPasswordInput?.focus(), 150);
-            }
-
-            dropzone.classList.add('hidden');
-            workspace.classList.remove('hidden');
+            renderQueueStatusUI();
             progress.reset();
-            submitBtn.disabled = false;
         } catch (err) {
-            console.error('File load error:', err);
-            showError('Unable to inspect this PDF document. The file appears corrupted or invalid.');
+            console.error('Unlock inspection error:', err);
+            showError(err.message || 'Could not inspect this document.');
             progress.reset();
-            submitBtn.disabled = !currentBuffer;
         }
     }
 
     PDFCore.initDropzone({
         dropzoneEl: dropzone,
         inputEl: fileInput,
-        multiple: false,
-        onFilesAdded: (files) => {
-            const file = files[0];
-            if (file) loadPdfFile(file);
-        },
-        onError: (errs) => {
-            showError(errs.join(' '));
-        },
+        accept: '.pdf,application/pdf',
+        acceptExtensions: ['pdf'],
+        acceptMimeTypes: ['application/pdf'],
+        multiple: true,
+        onFilesAdded: (files) => ingestFiles(files, true),
+        onError: (errs) => showError(errs.join(' ')),
     });
+
+    if (addMoreBtn && addMoreInput) {
+        addMoreBtn.addEventListener('click', () => {
+            addMoreInput.value = '';
+            addMoreInput.click();
+        });
+        addMoreInput.addEventListener('change', () => {
+            if (addMoreInput.files && addMoreInput.files.length > 0) {
+                const { valid, errors } = PDFCore.validateFiles(addMoreInput.files, {
+                    acceptExtensions: ['pdf'],
+                    acceptMimeTypes: ['application/pdf'],
+                    multiple: true,
+                });
+                if (errors.length > 0) showError(errors.join(' '));
+                if (valid.length > 0) ingestFiles(valid, false);
+            }
+        });
+    }
+
+    if (batchList) {
+        batchList.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-remove-id]');
+            if (!btn) return;
+            const id = btn.getAttribute('data-remove-id');
+            queueEntries = queueEntries.filter(entry => entry.id !== id);
+            renderQueueStatusUI();
+        });
+    }
 
     if (changeFileBtn) {
         changeFileBtn.addEventListener('click', () => {
@@ -186,22 +277,23 @@
         });
     }
 
-    // Submit Decryption
     if (submitBtn) {
         submitBtn.addEventListener('click', async () => {
-            if (!currentBuffer || !currentFile) {
-                showError('Please upload a PDF file first.');
+            clearError();
+            clearInputError();
+            if (resultView) resultView.classList.add('hidden');
+            if (restrictionsCard) restrictionsCard.classList.add('hidden');
+
+            const targets = queueEntries.filter(e => e.exitCode === 0 || e.exitCode === 3);
+            if (targets.length === 0) {
+                showError('No encrypted or restricted PDFs queued.');
                 return;
             }
 
-            clearError();
-            clearInputError();
-
             const password = unlockPasswordInput?.value || '';
-
-            // If open password is required but user left it blank
-            if (currentSecurityStatus && currentSecurityStatus.exitCode === 0 && !password) {
-                showInputError('Please enter the password to unlock this document.');
+            const anyNeedsPw = targets.some(e => e.exitCode === 0);
+            if (anyNeedsPw && !password) {
+                showInputError('Please enter the document open password.');
                 unlockPasswordInput?.focus();
                 return;
             }
@@ -209,17 +301,84 @@
             try {
                 submitBtn.disabled = true;
                 submitBtn.classList.add('opacity-75', 'cursor-not-allowed');
+                progress.start('Decrypting PDF document(s)...');
 
-                progress.start('Decrypting document and stripping restrictions...');
+                const decryptedResults = [];
+                const removedSet = new Set();
+                const failedMessages = [];
 
-                const result = await QPDFClient.decryptPdf(currentBuffer, password);
+                for (let i = 0; i < targets.length; i++) {
+                    const entry = targets[i];
+                    const usedPw = entry.exitCode === 0 ? password : '';
+                    progress.update(15 + Math.round((i / targets.length) * 70), `Decrypting ${entry.name}...`);
 
-                progress.update(90, 'Finalizing unlocked document...');
-                decryptedBlob = new Blob([result.outputBytes], { type: 'application/pdf' });
-                progress.complete('Document unlocked successfully!');
+                    try {
+                        const res = await QPDFClient.decryptPdf(entry.buffer, usedPw);
+                        const encInfo = await QPDFClient.getEncryptionInfo(entry.buffer, usedPw);
+                        (encInfo.restrictionsRemoved || []).forEach(r => removedSet.add(r));
+                        decryptedResults.push({ entry, bytes: res.outputBytes });
+                    } catch (err) {
+                        if (targets.length === 1) {
+                            throw err;
+                        }
+                        failedMessages.push(`${entry.name}: ${err.message}`);
+                    }
+                }
 
+                if (decryptedResults.length === 0) {
+                    throw new Error(failedMessages[0] || 'Decryption failed.');
+                }
+
+                if (decryptedResults.length === 1) {
+                    const item = decryptedResults[0];
+                    outputPayload = new Uint8Array(item.bytes);
+                    const base = item.entry.name.replace(/\.pdf$/i, '') || 'document';
+                    outputFilename = `${base}-unlocked.pdf`;
+                    outputMime = 'application/pdf';
+                } else {
+                    const zip = new window.JSZip();
+                    const usedNames = new Set();
+                    for (let i = 0; i < decryptedResults.length; i++) {
+                        const { entry, bytes } = decryptedResults[i];
+                        const base = entry.name.replace(/\.pdf$/i, '').replace(/[^\w.\-]+/g, '_') || `document-${i + 1}`;
+                        let entryName = `${base}-unlocked.pdf`;
+                        let suffix = 2;
+                        while (usedNames.has(entryName.toLowerCase())) {
+                            entryName = `${base}-unlocked-${suffix++}.pdf`;
+                        }
+                        usedNames.add(entryName.toLowerCase());
+                        zip.file(entryName, bytes);
+                    }
+                    progress.update(90, 'Bundling unlocked ZIP archive...');
+                    outputPayload = await zip.generateAsync({ type: 'blob' });
+                    outputFilename = 'unlocked-pdfs.zip';
+                    outputMime = 'application/zip';
+                }
+
+                progress.complete('Decryption complete!');
+
+                const outSize = outputPayload instanceof Blob ? outputPayload.size : outputPayload.byteLength;
+                const partialWarn = failedMessages.length > 0 ? ` (${failedMessages.length} file could not be unlocked with the supplied password.)` : '';
                 if (resultSummary) {
-                    resultSummary.textContent = `Removed security locks from "${currentFile.name}" (${PDFCore.formatBytes(decryptedBlob.size)}).`;
+                    resultSummary.textContent = decryptedResults.length === 1
+                        ? `Unlocked "${outputFilename}" (${PDFCore.formatBytes(outSize)}).${partialWarn}`
+                        : `Unlocked ${decryptedResults.length} PDF files into "${outputFilename}" (${PDFCore.formatBytes(outSize)}).${partialWarn}`;
+                }
+
+                if (downloadBtn) {
+                    const span = downloadBtn.querySelector('span');
+                    if (span) span.textContent = decryptedResults.length === 1 ? 'Download Unlocked PDF' : `Download Unlocked ZIP (${decryptedResults.length} PDFs)`;
+                }
+
+                if (restrictionsCard && restrictionsBadges && removedSet.size > 0) {
+                    restrictionsBadges.innerHTML = Array.from(removedSet).map(label => (
+                        `<span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-semibold border border-emerald-200">${PDFCore.escapeHtml(label)} Removed</span>`
+                    )).join('');
+                    restrictionsCard.classList.remove('hidden');
+                }
+
+                if (failedMessages.length > 0) {
+                    showError(failedMessages.join(' | '));
                 }
 
                 if (resultView) {
@@ -227,18 +386,16 @@
                     resultView.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 }
             } catch (err) {
-                const msg = err.message || '';
-                if (/corrupt|damaged|invalid pdf|trailer|xref|startxref|header/i.test(msg)) {
-                    console.error('Unlock corrupt file error:', err);
-                    showError('This PDF appears damaged or invalid and cannot be decrypted.');
-                } else if (/incorrect password|invalid password|wrong password|decryption failed|\bpassword\b/i.test(msg)) {
-                    showInputError('Incorrect password. Please verify the password and try again.');
-                    unlockPasswordInput?.select();
-                } else {
-                    console.error('Unlock error:', err);
-                    showError(msg || 'An error occurred while unlocking this document.');
-                }
                 progress.reset();
+                const msg = err.message || 'Decryption failed.';
+                const lower = msg.toLowerCase();
+                if (lower.includes('corrupt') || lower.includes('damaged') || lower.includes('valid pdf')) {
+                    showError(msg);
+                } else {
+                    showInputError(msg);
+                    unlockPasswordInput?.focus();
+                    unlockPasswordInput?.select();
+                }
             } finally {
                 submitBtn.disabled = false;
                 submitBtn.classList.remove('opacity-75', 'cursor-not-allowed');
@@ -246,44 +403,28 @@
         });
     }
 
-    // Download Handler
     if (downloadBtn) {
         downloadBtn.addEventListener('click', () => {
-            if (!decryptedBlob || !currentFile) return;
-            const originalName = currentFile.name.replace(/\.[^/.]+$/, '');
-            const downloadName = `${originalName}-unlocked.pdf`;
-            PDFCore.downloadBlob(decryptedBlob, downloadName);
+            if (!outputPayload) return;
+            PDFCore.downloadBlob(outputPayload, outputFilename, outputMime);
         });
     }
 
-    // Reset Handler
     if (resetBtn) {
         resetBtn.addEventListener('click', () => {
-            ++loadSeq;
-            currentFile = null;
-            currentBuffer = null;
-            decryptedBlob = null;
-            currentSecurityStatus = null;
+            queueEntries = [];
+            outputPayload = null;
+            if (fileInput) fileInput.value = '';
+            if (addMoreInput) addMoreInput.value = '';
             if (unlockPasswordInput) {
                 unlockPasswordInput.value = '';
                 unlockPasswordInput.type = 'password';
             }
-            if (fileInput) fileInput.value = '';
-
-            const toggleIcon = togglePwBtn?.querySelector('i');
-            if (toggleIcon) {
-                toggleIcon.setAttribute('data-lucide', 'eye');
-                if (window.lucide) window.lucide.createIcons();
-            }
-
-            clearError();
+            if (restrictionsCard) restrictionsCard.classList.add('hidden');
             clearInputError();
+            clearError();
             progress.reset();
-
             if (resultView) resultView.classList.add('hidden');
-            if (statusNotEncrypted) statusNotEncrypted.classList.add('hidden');
-            if (statusOwnerRestricted) statusOwnerRestricted.classList.add('hidden');
-            if (statusPasswordRequired) statusPasswordRequired.classList.add('hidden');
             if (workspace) workspace.classList.add('hidden');
             if (dropzone) dropzone.classList.remove('hidden');
         });

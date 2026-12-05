@@ -92,7 +92,7 @@ require_once __DIR__ . '/../includes/header.php';
             id="unlock-dropzone"
             class="relative border-2 border-dashed border-slate-300 hover:border-blue-500 bg-white rounded-3xl p-8 sm:p-12 text-center transition-all cursor-pointer shadow-xs hover:shadow-md group"
         >
-            <input type="file" id="unlock-file-input" class="hidden" accept=".pdf,application/pdf">
+            <input type="file" id="unlock-file-input" class="hidden" multiple accept=".pdf,application/pdf">
 
             <div class="flex flex-col items-center justify-center space-y-4">
                 <div class="w-16 h-16 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center group-hover:scale-105 transition-transform shadow-xs">
@@ -100,15 +100,15 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
                 <div>
                     <h2 class="text-base sm:text-lg font-bold text-slate-900">
-                        Choose a Protected PDF to Unlock
+                        Choose Protected PDF(s) to Unlock
                     </h2>
                     <p class="text-xs sm:text-sm text-slate-500 mt-1">
-                        Drag and drop your file here, or <span class="text-blue-600 font-semibold underline">browse files</span>
+                        Drag and drop one or more PDF files here, or <span class="text-blue-600 font-semibold underline">browse files</span>
                     </p>
                 </div>
                 <div class="flex items-center gap-2 text-[11px] font-medium text-slate-400">
                     <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-600"></i>
-                    <span>100% In-Browser Decryption &bull; Files Never Leave Your Device</span>
+                    <span>100% In-Browser Batch Decryption &bull; Files Never Leave Your Device</span>
                 </div>
             </div>
         </div>
@@ -117,26 +117,37 @@ require_once __DIR__ . '/../includes/header.php';
         <div id="unlock-workspace" class="hidden space-y-6">
 
             <!-- File Header Info Card -->
-            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div class="flex items-center gap-3.5 min-w-0">
-                    <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                        <i data-lucide="file-text" class="w-6 h-6"></i>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div class="flex items-center gap-3.5 min-w-0">
+                        <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                            <i data-lucide="file-text" class="w-6 h-6"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <h3 id="file-name-label" class="text-sm font-bold text-slate-900 truncate">document.pdf</h3>
+                            <p id="file-meta-label" class="text-xs text-slate-500 mt-0.5">0 KB</p>
+                        </div>
                     </div>
-                    <div class="min-w-0">
-                        <h3 id="file-name-label" class="text-sm font-bold text-slate-900 truncate">document.pdf</h3>
-                        <p id="file-meta-label" class="text-xs text-slate-500 mt-0.5">0 KB</p>
-                    </div>
-                </div>
 
-                <div class="flex items-center gap-2 self-end sm:self-auto shrink-0">
-                    <button
-                        type="button"
-                        id="change-file-btn"
-                        class="px-3.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
-                    >
-                        Change File
-                    </button>
+                    <div class="flex items-center gap-2 self-end sm:self-auto shrink-0">
+                        <button
+                            type="button"
+                            id="add-more-unlock-btn"
+                            class="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+                        >
+                            + Add More PDFs
+                        </button>
+                        <input type="file" id="add-more-unlock-input" class="hidden" multiple accept=".pdf,application/pdf">
+                        <button
+                            type="button"
+                            id="change-file-btn"
+                            class="px-3.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                        >
+                            Replace Queue
+                        </button>
+                    </div>
                 </div>
+                <div id="unlock-batch-list" class="hidden space-y-1.5 pt-2 border-t border-slate-100 text-xs"></div>
             </div>
 
             <!-- Detection Status & Password Card -->
@@ -233,6 +244,11 @@ require_once __DIR__ . '/../includes/header.php';
                         <p id="result-summary" class="text-xs sm:text-sm text-emerald-800 mt-1"></p>
                     </div>
 
+                    <div id="restrictions-removed-card" class="hidden max-w-lg mx-auto bg-white/85 rounded-xl border border-emerald-200 p-3.5 space-y-2">
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800">Restrictions Removed</div>
+                        <div id="restrictions-removed-badges" class="flex flex-wrap items-center justify-center gap-1.5"></div>
+                    </div>
+
                     <div class="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
                         <button
                             type="button"
@@ -265,6 +281,7 @@ require_once __DIR__ . '/../includes/header.php';
 <?php
 $extraScripts = [
     '/assets/vendor/qpdf/qpdf.js',
+    'https://unpkg.com/jszip@3.10.1/dist/jszip.min.js',
     '/assets/js/qpdf-client.js?v=' . APP_VERSION,
     '/assets/js/tools/unlock-pdf.js?v=' . APP_VERSION,
 ];

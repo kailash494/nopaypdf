@@ -143,10 +143,26 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
                 <div>
                     <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Select Compression Level</h3>
-                    <p class="text-xs text-slate-500 mt-0.5">Choose the balance between size reduction and visual/text fidelity.</p>
+                    <p class="text-xs text-slate-500 mt-0.5">Choose Smart Hybrid to keep vector text sharp, Lossless for metadata optimization, or Flatten presets for scans.</p>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5" id="presets-container">
+                <!-- Primary Vector-Preserving Modes -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5" id="presets-container">
+
+                    <!-- Preset 0: Smart Hybrid (New Default) -->
+                    <label class="preset-card relative p-4 rounded-xl border-2 border-blue-600 bg-blue-50/30 cursor-pointer transition-all flex flex-col justify-between space-y-3 has-checked:border-blue-600 has-checked:bg-blue-50/30">
+                        <input type="radio" name="compression-preset" value="hybrid" checked class="sr-only">
+                        <div class="space-y-1">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-bold text-slate-900">Smart Hybrid</span>
+                                <span class="text-[10px] font-bold uppercase tracking-wider bg-blue-600 text-white px-1.5 py-0.5 rounded">Recommended</span>
+                            </div>
+                            <p class="text-[11px] text-slate-500 leading-snug">
+                                Downsamples oversized embedded images while optimizing PDF streams. Keeps 100% vector text, links, and bookmarks selectable.
+                            </p>
+                        </div>
+                        <div class="text-[11px] font-semibold text-blue-600">Keep Text Sharp + Image Downsample</div>
+                    </label>
 
                     <!-- Preset 1: Lossless -->
                     <label class="preset-card relative p-4 rounded-xl border-2 border-slate-200 hover:border-blue-400 cursor-pointer transition-all flex flex-col justify-between space-y-3 bg-slate-50/50 has-checked:border-blue-600 has-checked:bg-blue-50/30">
@@ -154,65 +170,94 @@ require_once __DIR__ . '/../includes/header.php';
                         <div class="space-y-1">
                             <div class="flex items-center justify-between">
                                 <span class="text-xs font-bold text-slate-900">Lossless</span>
-                                <span class="text-[10px] font-bold uppercase tracking-wider bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded">QPDF</span>
+                                <span class="text-[10px] font-bold uppercase tracking-wider bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded">QPDF Only</span>
                             </div>
                             <p class="text-[11px] text-slate-500 leading-snug">
-                                Compresses PDF streams and object tables. Keeps 100% vector text selectable and crystal-clear.
+                                Recompresses Flate streams and object tables with zero image quality loss. Best for text-heavy PDFs.
                             </p>
                         </div>
-                        <div class="text-[11px] font-semibold text-blue-600">Preserves Searchable Text</div>
-                    </label>
-
-                    <!-- Preset 2: Balanced (Default) -->
-                    <label class="preset-card relative p-4 rounded-xl border-2 border-blue-600 bg-blue-50/30 cursor-pointer transition-all flex flex-col justify-between space-y-3 has-checked:border-blue-600 has-checked:bg-blue-50/30">
-                        <input type="radio" name="compression-preset" value="balanced" checked class="sr-only">
-                        <div class="space-y-1">
-                            <div class="flex items-center justify-between">
-                                <span class="text-xs font-bold text-slate-900">Balanced</span>
-                                <span class="text-[10px] font-bold uppercase tracking-wider bg-blue-600 text-white px-1.5 py-0.5 rounded">Recommended</span>
-                            </div>
-                            <p class="text-[11px] text-slate-500 leading-snug">
-                                High quality visual compression (~108 DPI, 72% JPEG quality). Optimal for sharing and archiving.
-                            </p>
-                        </div>
-                        <div class="text-[11px] font-semibold text-slate-700">Moderate Size Reduction</div>
-                    </label>
-
-                    <!-- Preset 3: Strong -->
-                    <label class="preset-card relative p-4 rounded-xl border-2 border-slate-200 hover:border-blue-400 cursor-pointer transition-all flex flex-col justify-between space-y-3 bg-slate-50/50 has-checked:border-blue-600 has-checked:bg-blue-50/30">
-                        <input type="radio" name="compression-preset" value="strong" class="sr-only">
-                        <div class="space-y-1">
-                            <div class="flex items-center justify-between">
-                                <span class="text-xs font-bold text-slate-900">Strong</span>
-                                <span class="text-[10px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">Web / Email</span>
-                            </div>
-                            <p class="text-[11px] text-slate-500 leading-snug">
-                                Compact visual rendering (~90 DPI, 55% JPEG quality). Ideal for email attachments and web upload limits.
-                            </p>
-                        </div>
-                        <div class="text-[11px] font-semibold text-slate-700">High Size Reduction</div>
-                    </label>
-
-                    <!-- Preset 4: Extreme -->
-                    <label class="preset-card relative p-4 rounded-xl border-2 border-slate-200 hover:border-blue-400 cursor-pointer transition-all flex flex-col justify-between space-y-3 bg-slate-50/50 has-checked:border-blue-600 has-checked:bg-blue-50/30">
-                        <input type="radio" name="compression-preset" value="extreme" class="sr-only">
-                        <div class="space-y-1">
-                            <div class="flex items-center justify-between">
-                                <span class="text-xs font-bold text-slate-900">Extreme</span>
-                                <span class="text-[10px] font-bold uppercase tracking-wider bg-rose-100 text-rose-800 px-1.5 py-0.5 rounded">Smallest</span>
-                            </div>
-                            <p class="text-[11px] text-slate-500 leading-snug">
-                                Maximum compression (~72 DPI, 40% JPEG quality). Use when document size is the absolute highest priority.
-                            </p>
-                        </div>
-                        <div class="text-[11px] font-semibold text-slate-700">Smallest Possible File</div>
+                        <div class="text-[11px] font-semibold text-slate-700">100% Original Pixel Quality</div>
                     </label>
                 </div>
 
-                <!-- Transparency Note for Visual Compression -->
-                <div id="visual-compression-notice" class="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2.5 text-xs text-amber-800">
+                <!-- Smart Hybrid Tunable Controls -->
+                <div id="hybrid-options-panel" class="p-4 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
+                    <div>
+                        <div class="flex items-center justify-between text-xs font-semibold text-slate-700 mb-1">
+                            <label for="hybrid-quality-slider">Image Quality</label>
+                            <span id="hybrid-quality-val" class="text-blue-600 font-bold">72%</span>
+                        </div>
+                        <input type="range" id="hybrid-quality-slider" name="hybrid_quality" min="50" max="90" value="72" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+                    </div>
+
+                    <div>
+                        <label for="hybrid-dpi-select" class="block text-xs font-semibold text-slate-700 mb-1">Max Image DPI</label>
+                        <select id="hybrid-dpi-select" name="hybrid_max_dpi" class="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium">
+                            <option value="72">72 PPI (Compact Web)</option>
+                            <option value="144" selected>144 PPI (Standard Screen)</option>
+                            <option value="200">200 PPI (High Clarity)</option>
+                            <option value="300">300 PPI (Print Grade)</option>
+                        </select>
+                    </div>
+
+                    <div class="pt-1 sm:pt-4">
+                        <label for="hybrid-grayscale-chk" class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                            <input type="checkbox" id="hybrid-grayscale-chk" name="hybrid_grayscale" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                            <span>Convert Images to Grayscale</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Flatten & Re-encode (Scanned PDFs) -->
+                <div class="pt-2 border-t border-slate-100 space-y-2.5">
+                    <div class="flex items-center justify-between flex-wrap gap-2">
+                        <span class="text-xs font-bold text-slate-700 uppercase tracking-wider">Flatten &amp; Re-encode (Scanned PDFs)</span>
+                        <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">Converts pages to images</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5" id="flatten-presets-container">
+                        <!-- Preset 2: Balanced -->
+                        <label class="preset-card relative p-3.5 rounded-xl border-2 border-slate-200 hover:border-blue-400 cursor-pointer transition-all flex flex-col justify-between space-y-2 bg-slate-50/50 has-checked:border-blue-600 has-checked:bg-blue-50/30">
+                            <input type="radio" name="compression-preset" value="balanced" class="sr-only">
+                            <div class="space-y-1">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-bold text-slate-900">Balanced</span>
+                                    <span class="text-[10px] font-bold uppercase tracking-wider bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded">Flatten</span>
+                                </div>
+                                <p class="text-[11px] text-slate-500 leading-snug">~108 DPI, 72% JPEG page render.</p>
+                            </div>
+                        </label>
+
+                        <!-- Preset 3: Strong -->
+                        <label class="preset-card relative p-3.5 rounded-xl border-2 border-slate-200 hover:border-blue-400 cursor-pointer transition-all flex flex-col justify-between space-y-2 bg-slate-50/50 has-checked:border-blue-600 has-checked:bg-blue-50/30">
+                            <input type="radio" name="compression-preset" value="strong" class="sr-only">
+                            <div class="space-y-1">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-bold text-slate-900">Strong</span>
+                                    <span class="text-[10px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">Flatten</span>
+                                </div>
+                                <p class="text-[11px] text-slate-500 leading-snug">~90 DPI, 55% JPEG page render.</p>
+                            </div>
+                        </label>
+
+                        <!-- Preset 4: Extreme -->
+                        <label class="preset-card relative p-3.5 rounded-xl border-2 border-slate-200 hover:border-blue-400 cursor-pointer transition-all flex flex-col justify-between space-y-2 bg-slate-50/50 has-checked:border-blue-600 has-checked:bg-blue-50/30">
+                            <input type="radio" name="compression-preset" value="extreme" class="sr-only">
+                            <div class="space-y-1">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-bold text-slate-900">Extreme</span>
+                                    <span class="text-[10px] font-bold uppercase tracking-wider bg-rose-100 text-rose-800 px-1.5 py-0.5 rounded">Flatten</span>
+                                </div>
+                                <p class="text-[11px] text-slate-500 leading-snug">~72 DPI, 40% JPEG smallest size.</p>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Transparency Note for Flatten Visual Compression -->
+                <div id="visual-compression-notice" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2.5 text-xs text-amber-800">
                     <i data-lucide="info" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
-                    <span>Visual presets (Balanced, Strong, Extreme) rasterize and optimize page graphics for maximum compression. Choose <strong>Lossless</strong> if you require selectable vector text.</span>
+                    <span><strong>Flatten mode active:</strong> Pages will be rasterized into flat images. Switch to <strong>Smart Hybrid</strong> or <strong>Lossless</strong> to keep selectable vector text.</span>
                 </div>
             </div>
 

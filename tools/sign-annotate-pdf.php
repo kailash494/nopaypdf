@@ -307,7 +307,7 @@ require_once __DIR__ . '/../includes/header.php';
                         </div>
 
                         <!-- Zoom Controls -->
-                        <div class="hidden sm:flex items-center gap-1 bg-slate-100 rounded-xl p-1 text-xs">
+                        <div class="flex items-center gap-1 bg-slate-100 rounded-xl p-1 text-xs">
                             <button
                                 type="button"
                                 id="zoom-out-btn"
@@ -461,8 +461,8 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
 
                 <!-- Main Dual Canvas Display Area -->
-                <div class="flex-1 bg-slate-100 rounded-3xl border border-slate-200/90 p-4 sm:p-8 min-h-[550px] flex items-center justify-center overflow-auto">
-                    <div id="canvas-container-outer" class="relative shadow-2xl rounded-lg bg-white overflow-hidden transition-all">
+                <div class="flex-1 bg-slate-100 rounded-3xl border border-slate-200/90 p-4 sm:p-8 min-h-[550px] overflow-auto">
+                    <div id="canvas-container-outer" class="relative shadow-2xl rounded-lg bg-white overflow-hidden transition-all mx-auto">
                         <!-- Bottom Locked PDF.js Canvas -->
                         <canvas id="pdf-base-canvas" class="absolute top-0 left-0 pointer-events-none block"></canvas>
                         <!-- Top Interactive Fabric.js Canvas -->
@@ -585,19 +585,24 @@ require_once __DIR__ . '/../includes/header.php';
 
             <div id="sig-modal-error" role="alert" class="hidden rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-medium text-rose-700"></div>
 
+            <!-- Shared Ink Color Palette for Draw & Type Signatures -->
+            <div class="flex items-center justify-between gap-2 pb-1">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs text-slate-500 font-medium">Signature Ink:</span>
+                    <button type="button" aria-label="Black signature ink" title="Black ink" class="sig-ink-btn w-6 h-6 rounded-full bg-black ring-2 ring-blue-500 ring-offset-1" data-ink="#000000"></button>
+                    <button type="button" aria-label="Blue signature ink" title="Blue ink" class="sig-ink-btn w-6 h-6 rounded-full bg-blue-700" data-ink="#1d4ed8"></button>
+                    <button type="button" aria-label="Red signature ink" title="Red ink" class="sig-ink-btn w-6 h-6 rounded-full bg-rose-700" data-ink="#be123c"></button>
+                    <button type="button" aria-label="Green signature ink" title="Green ink" class="sig-ink-btn w-6 h-6 rounded-full bg-emerald-700" data-ink="#047857"></button>
+                </div>
+            </div>
+
             <!-- Tab 1: Draw Signature -->
             <div id="sig-pane-draw" role="tabpanel" aria-labelledby="sig-tab-draw-btn" class="space-y-3">
                 <div class="relative bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl overflow-hidden h-48 flex items-center justify-center">
                     <canvas id="signature-draw-canvas" width="500" height="192" class="w-full h-full cursor-crosshair touch-none"></canvas>
                     <span id="sig-draw-hint" class="absolute pointer-events-none text-xs text-slate-400 select-none">Draw your signature with mouse or touch</span>
                 </div>
-                <div class="flex items-center justify-between">
-                    <div class="flex items-center gap-2">
-                        <span class="text-xs text-slate-500 font-medium">Ink:</span>
-                        <button type="button" aria-label="Black signature ink" title="Black ink" class="sig-ink-btn w-6 h-6 rounded-full bg-black ring-2 ring-blue-500 ring-offset-1" data-ink="#000000"></button>
-                        <button type="button" aria-label="Blue signature ink" title="Blue ink" class="sig-ink-btn w-6 h-6 rounded-full bg-blue-700" data-ink="#1d4ed8"></button>
-                        <button type="button" aria-label="Red signature ink" title="Red ink" class="sig-ink-btn w-6 h-6 rounded-full bg-rose-700" data-ink="#be123c"></button>
-                    </div>
+                <div class="flex items-center justify-end">
                     <button type="button" id="sig-clear-draw-btn" class="text-xs text-slate-500 hover:text-rose-600 font-medium flex items-center gap-1">
                         <i data-lucide="trash" class="w-3.5 h-3.5"></i>
                         <span>Clear</span>
@@ -605,13 +610,14 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
             </div>
 
-            <!-- Tab 2: Type Signature -->
+            <!-- Tab 2: Type Signature (6 Static SIL OFL Cursive Fonts) -->
             <div id="sig-pane-type" role="tabpanel" aria-labelledby="sig-tab-type-btn" class="hidden space-y-4">
                 <div>
                     <label for="sig-type-input" class="block text-xs font-semibold text-slate-700 mb-1">Your Full Name:</label>
                     <input
                         type="text"
                         id="sig-type-input"
+                        name="sig_type_name"
                         placeholder="e.g. Jane Doe"
                         class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-medium focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
                     >
@@ -619,22 +625,30 @@ require_once __DIR__ . '/../includes/header.php';
 
                 <div class="space-y-2">
                     <span class="text-xs font-semibold text-slate-600 block">Select Handwriting Style:</span>
-                    <div class="grid grid-cols-2 gap-2" id="sig-font-presets">
-                        <button
-                            type="button"
-                            class="sig-font-choice p-3 rounded-xl border-2 border-blue-600 bg-blue-50/50 text-center font-bold text-lg select-none"
-                            style="font-family: 'Brush Script MT', 'Dancing Script', cursive;"
-                            data-font="'Brush Script MT', cursive"
-                        >
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2" id="sig-font-presets">
+                        <button type="button" class="sig-font-choice p-3 rounded-xl border-2 border-blue-600 bg-blue-50/50 text-center text-lg select-none" style="font-family: 'Caveat', cursive;" data-font="'Caveat', cursive">
                             <span class="sig-font-preview">Jane Doe</span>
+                            <span class="block text-[10px] font-sans font-medium text-slate-400 mt-0.5">Caveat</span>
                         </button>
-                        <button
-                            type="button"
-                            class="sig-font-choice p-3 rounded-xl border border-slate-200 hover:border-slate-300 text-center font-bold text-lg select-none"
-                            style="font-family: 'Great Vibes', 'Segoe Script', cursive;"
-                            data-font="'Segoe Script', cursive"
-                        >
+                        <button type="button" class="sig-font-choice p-3 rounded-xl border border-slate-200 hover:border-slate-300 text-center text-lg select-none" style="font-family: 'Dancing Script', cursive;" data-font="'Dancing Script', cursive">
                             <span class="sig-font-preview">Jane Doe</span>
+                            <span class="block text-[10px] font-sans font-medium text-slate-400 mt-0.5">Dancing Script</span>
+                        </button>
+                        <button type="button" class="sig-font-choice p-3 rounded-xl border border-slate-200 hover:border-slate-300 text-center text-lg select-none" style="font-family: 'Pacifico', cursive;" data-font="'Pacifico', cursive">
+                            <span class="sig-font-preview">Jane Doe</span>
+                            <span class="block text-[10px] font-sans font-medium text-slate-400 mt-0.5">Pacifico</span>
+                        </button>
+                        <button type="button" class="sig-font-choice p-3 rounded-xl border border-slate-200 hover:border-slate-300 text-center text-lg select-none" style="font-family: 'Great Vibes', cursive;" data-font="'Great Vibes', cursive">
+                            <span class="sig-font-preview">Jane Doe</span>
+                            <span class="block text-[10px] font-sans font-medium text-slate-400 mt-0.5">Great Vibes</span>
+                        </button>
+                        <button type="button" class="sig-font-choice p-3 rounded-xl border border-slate-200 hover:border-slate-300 text-center text-lg select-none" style="font-family: 'Kalam', cursive;" data-font="'Kalam', cursive">
+                            <span class="sig-font-preview">Jane Doe</span>
+                            <span class="block text-[10px] font-sans font-medium text-slate-400 mt-0.5">Kalam</span>
+                        </button>
+                        <button type="button" class="sig-font-choice p-3 rounded-xl border border-slate-200 hover:border-slate-300 text-center text-lg select-none" style="font-family: 'Sacramento', cursive;" data-font="'Sacramento', cursive">
+                            <span class="sig-font-preview">Jane Doe</span>
+                            <span class="block text-[10px] font-sans font-medium text-slate-400 mt-0.5">Sacramento</span>
                         </button>
                     </div>
                 </div>
@@ -649,16 +663,27 @@ require_once __DIR__ . '/../includes/header.php';
                     aria-label="Upload signature image"
                     class="border-2 border-dashed border-slate-300 rounded-2xl p-6 text-center cursor-pointer hover:bg-slate-50 transition-colors"
                 >
-                    <input type="file" id="sig-file-input" class="hidden" accept="image/png,image/jpeg">
+                    <input type="file" id="sig-file-input" class="hidden" accept="image/png,image/jpeg,image/webp">
                     <i data-lucide="image" class="w-8 h-8 text-slate-400 mx-auto mb-2"></i>
-                    <p class="text-xs font-semibold text-slate-700">Click to upload signature image</p>
-                    <p class="text-[11px] text-slate-400 mt-0.5">Transparent PNG or clear JPG recommended</p>
+                    <p class="text-xs font-semibold text-slate-700">Click or drop signature image</p>
+                    <p class="text-[11px] text-slate-400 mt-0.5">PNG, JPG, or WebP supported</p>
                 </div>
                 <div id="sig-upload-preview-wrap" class="hidden relative h-32 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-center p-2">
                     <img id="sig-upload-preview-img" alt="Signature preview" class="max-h-full max-w-full object-contain">
                     <button type="button" id="sig-upload-remove-btn" aria-label="Remove uploaded signature" class="absolute top-2 right-2 p-1 bg-white rounded-lg border border-slate-200 text-rose-600 hover:bg-rose-50 shadow-xs">
                         <i data-lucide="x" class="w-4 h-4"></i>
                     </button>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+                    <label for="sig-remove-bg-chk" class="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                        <input type="checkbox" id="sig-remove-bg-chk" name="sig_remove_bg" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                        <span>Remove Paper Background (Make transparent)</span>
+                    </label>
+                    <div id="sig-bg-threshold-row" class="flex items-center gap-3">
+                        <label for="sig-bg-threshold" class="text-[11px] text-slate-500 font-medium shrink-0">Paper Cutoff:</label>
+                        <input type="range" id="sig-bg-threshold" name="sig_bg_threshold" min="150" max="245" value="205" class="flex-1 h-1.5 bg-slate-200 rounded-lg accent-blue-600">
+                        <span id="sig-bg-threshold-val" class="text-[11px] font-bold text-blue-600 w-8 text-right">205</span>
+                    </div>
                 </div>
             </div>
 
@@ -689,14 +714,51 @@ require_once __DIR__ . '/../includes/header.php';
 <!-- SEO Steps, FAQs & Cross-Links -->
 <?php render_tool_seo_sections($howToSteps, $faqs, 'sign-annotate-pdf'); ?>
 
+<!-- Static SIL OFL Cursive Signature Fonts (Static TTF Only) -->
+<style>
+    @font-face { font-family: 'Caveat'; src: url('https://cdn.jsdelivr.net/gh/googlefonts/caveat@main/fonts/ttf/Caveat-Regular.ttf') format('truetype'); font-display: swap; }
+    @font-face { font-family: 'Dancing Script'; src: url('https://cdn.jsdelivr.net/gh/googlefonts/DancingScript@master/fonts/ttf/DancingScript-Regular.ttf') format('truetype'); font-display: swap; }
+    @font-face { font-family: 'Pacifico'; src: url('https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/pacifico/Pacifico-Regular.ttf') format('truetype'); font-display: swap; }
+    @font-face { font-family: 'Great Vibes'; src: url('https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/greatvibes/GreatVibes-Regular.ttf') format('truetype'); font-display: swap; }
+    @font-face { font-family: 'Kalam'; src: url('https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/kalam/Kalam-Regular.ttf') format('truetype'); font-display: swap; }
+    @font-face { font-family: 'Sacramento'; src: url('https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/sacramento/Sacramento-Regular.ttf') format('truetype'); font-display: swap; }
+</style>
+
 <!-- Permissive Client Libraries -->
 <?php
 $extraScripts = [
     'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
     'https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js',
+    'https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js',
     'https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js',
     '/assets/js/pdf-render.js?v=' . APP_VERSION,
     '/assets/js/tools/sign-annotate-pdf.js?v=' . APP_VERSION,
 ];
 require_once __DIR__ . '/../includes/footer.php';
 ?>
+<script>
+    // Patch Fabric 5.3.1 'alphabetical' CanvasTextBaseline typo to eliminate Chromium warnings
+    (function () {
+        if (window.__textBaselinePatched) return;
+        window.__textBaselinePatched = true;
+        if (window.fabric && window.fabric.Text && window.fabric.Text.prototype._setTextStyles) {
+            const origSetTextStyles = window.fabric.Text.prototype._setTextStyles;
+            window.fabric.Text.prototype._setTextStyles = function (ctx, charStyle, forMeasuring) {
+                origSetTextStyles.call(this, ctx, charStyle, forMeasuring);
+                ctx.textBaseline = 'alphabetic';
+            };
+        }
+        try {
+            const proto = CanvasRenderingContext2D.prototype;
+            const desc = Object.getOwnPropertyDescriptor(proto, 'textBaseline');
+            if (desc && desc.set && desc.get) {
+                Object.defineProperty(proto, 'textBaseline', {
+                    get: function () { return desc.get.call(this); },
+                    set: function (val) { return desc.set.call(this, val === 'alphabetical' ? 'alphabetic' : val); },
+                    configurable: true,
+                    enumerable: desc.enumerable,
+                });
+            }
+        } catch (e) {}
+    })();
+</script>
