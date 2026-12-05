@@ -186,7 +186,7 @@
             const effectiveMaxFiles = maxFiles !== null ? maxFiles : (multiple ? 50 : 1);
 
             const inferredAriaLabel = ariaLabel || (
-                derivedExts.some(e => ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(e))
+                derivedExts.some(e => ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'avif'].includes(e))
                     ? 'Upload image files'
                     : (derivedExts.includes('docx') ? 'Upload Word document' : 'Upload PDF files')
             );

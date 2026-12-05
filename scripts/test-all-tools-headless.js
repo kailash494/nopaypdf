@@ -412,29 +412,68 @@ const TOOL_SPECS = [
             const xssName = 'Alpha<img src=x onerror="window.__xssTriggered=true">.pdf';
             const f1 = await window.__makeSamplePdfFile(xssName, 1, { text: 'Alpha Page 1' });
             const f2 = await window.__makeSamplePdfFile('Beta-Doc.pdf', 2, { text: 'Beta Page' });
-            window.__feedFiles('#merge-file-input', [f1, f2]);
+            const imgFile = await window.__makeSamplePngFile('Annex.png', 240, 160, 'ANNEX');
+            window.__feedFiles('#merge-file-input', [f1, f2, imgFile]);
             await window.__waitForVisible('#workspace-view');
-            await new Promise((r) => setTimeout(r, 350));
+            await new Promise((r) => setTimeout(r, 400));
             if (window.__xssTriggered) throw new Error('XSS executed in filename rendering');
+
+            // Switch to Pages view, rotate & delete, then reset page order
+            document.getElementById('merge-view-tab-pages').click();
+            await new Promise((r) => setTimeout(r, 450));
+            const tilesBefore = document.querySelectorAll('#merge-pages-grid .page-thumbnail-card').length;
+            if (tilesBefore !== 4) throw new Error('Expected 4 page tiles in Pages view, got: ' + tilesBefore);
+            document.querySelector('#merge-pages-grid button[data-page-action="rotate"]').click();
+            document.querySelectorAll('#merge-pages-grid button[data-page-action="delete"]')[3].click();
+            if (document.querySelectorAll('#merge-pages-grid .page-thumbnail-card').length !== 3) {
+                throw new Error('Expected 3 tiles after page delete');
+            }
+            document.getElementById('merge-reset-pages-btn').click();
+            if (document.querySelectorAll('#merge-pages-grid .page-thumbnail-card').length !== 4) {
+                throw new Error('Reset Page Order did not restore 4 tiles');
+            }
+            document.getElementById('merge-view-tab-files').click();
             document.getElementById('sort-reverse-btn').click();
             document.getElementById('sort-az-btn').click();
+
+            // Open More Options: A4 Normalize + Double-Sided + Flatten + Per-File Outlines + Footer
+            document.getElementById('merge-more-options-toggle').click();
+            document.getElementById('merge-normalize-size').value = 'a4';
+            document.getElementById('merge-bookmarks-mode').value = 'per-file';
+            document.getElementById('merge-double-sided').checked = true;
+            document.getElementById('merge-flatten-forms').checked = true;
+            document.getElementById('merge-footer-filename').checked = true;
+
             document.getElementById('merge-action-btn').click();
-            await window.__waitForVisible('#result-view', 20000);
+            await window.__waitForVisible('#result-view', 25000);
             document.getElementById('download-merged-btn').click();
             const dl = await window.__readLastDownload();
             if (!dl || !dl.filename.endsWith('.pdf') || !dl.ascii.startsWith('%PDF-')) {
                 throw new Error('Invalid merge export: ' + JSON.stringify(dl));
             }
-            return { filename: dl.filename, size: dl.size };
+            const mergedDoc = await window.PDFLib.PDFDocument.load(dl.bytes);
+            if (mergedDoc.getPageCount() !== 6) {
+                throw new Error('Expected 6 pages with Double-Sided odd padding (1->2, 1->2, 2), got: ' + mergedDoc.getPageCount());
+            }
+            const sz0 = mergedDoc.getPage(0).getSize();
+            if (Math.round(sz0.width) !== 595 || Math.round(sz0.height) !== 842) {
+                throw new Error('Expected A4 normalized dimensions 595x842, got: ' + JSON.stringify(sz0));
+            }
+            if (!mergedDoc.catalog.has(window.PDFLib.PDFName.of('Outlines'))) {
+                throw new Error('Expected /Outlines catalog entry for per-file bookmarks');
+            }
+            return { filename: dl.filename, pages: mergedDoc.getPageCount(), sz0 };
         `,
     },
     {
         slug: 'split-pdf',
         run: () => `
-            const f = await window.__makeSamplePdfFile('SplitTest.pdf', 3);
+            const f = await window.__makeSamplePdfFile('SplitTest.pdf', 5);
             window.__feedFiles('#split-file-input', [f]);
             await window.__waitForVisible('#workspace-view');
             await new Promise((r) => setTimeout(r, 500));
+
+            // 1. Custom ranges collision check
             document.querySelector('.split-mode-tab[data-mode="ranges"]').click();
             const rangeInput = document.getElementById('range-input');
             rangeInput.value = '1, 1';
@@ -451,6 +490,39 @@ const TOOL_SPECS = [
             if (zipNames.length !== 2) {
                 throw new Error('Duplicate range names collided in ZIP: ' + JSON.stringify(zipNames));
             }
+
+            // 2. Every X Pages tab (5 pages / 2 -> 3 PDFs)
+            document.querySelector('.split-mode-tab[data-mode="every-x"]').click();
+            const everyX = document.getElementById('every-x-input');
+            everyX.value = '2';
+            everyX.dispatchEvent(new Event('input', { bubbles: true }));
+            document.getElementById('split-action-btn').click();
+            await window.__waitForVisible('#result-view', 20000);
+            document.getElementById('download-split-btn').click();
+            const dlEveryZip = await window.__readLastDownload();
+            const everyZip = await window.JSZip.loadAsync(dlEveryZip.bytes);
+            const everyNames = Object.keys(everyZip.files).filter((k) => !everyZip.files[k].dir);
+            if (everyNames.length !== 3) {
+                throw new Error('Every 2 pages of 5 should yield 3 PDFs, got: ' + JSON.stringify(everyNames));
+            }
+
+            // 3. Visual Split Points dividers (cut after p1 & p3 -> 3 PDFs)
+            document.querySelector('.split-mode-tab[data-mode="visual"]').click();
+            document.getElementById('visual-mode-dividers-btn').click();
+            await new Promise((r) => setTimeout(r, 250));
+            document.querySelector('#visual-grid button[data-cut-after="1"]').click();
+            document.querySelector('#visual-grid button[data-cut-after="3"]').click();
+            document.getElementById('split-action-btn').click();
+            await window.__waitForVisible('#result-view', 20000);
+            document.getElementById('download-split-btn').click();
+            const dlDivZip = await window.__readLastDownload();
+            const divZip = await window.JSZip.loadAsync(dlDivZip.bytes);
+            const divNames = Object.keys(divZip.files).filter((k) => !divZip.files[k].dir);
+            if (divNames.length !== 3) {
+                throw new Error('Split Points with 2 cuts should yield 3 PDFs, got: ' + JSON.stringify(divNames));
+            }
+
+            // 4. Split Every Page
             document.querySelector('.split-mode-tab[data-mode="all"]').click();
             document.getElementById('split-action-btn').click();
             await window.__waitForVisible('#result-view', 20000);
@@ -459,7 +531,7 @@ const TOOL_SPECS = [
             if (!dlAllZip || !dlAllZip.filename.endsWith('.zip') || !dlAllZip.ascii.startsWith('PK')) {
                 throw new Error('Invalid split-all ZIP export: ' + JSON.stringify(dlAllZip));
             }
-            return { zipNames, allZipSize: dlAllZip.size };
+            return { zipNames, everyCount: everyNames.length, divCount: divNames.length };
         `,
     },
     {
@@ -478,6 +550,30 @@ const TOOL_SPECS = [
             if (thumbTransform !== 'rotate(90deg)') {
                 throw new Error('Expected CSS thumbnail rotation rotate(90deg), got: ' + thumbTransform);
             }
+
+            // Magnifier modal open + Escape close
+            document.querySelector('#pages-grid button[data-org-action="magnify"]').click();
+            await window.__waitForVisible('#organize-magnifier-modal', 5000);
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+            if (!document.getElementById('organize-magnifier-modal').classList.contains('hidden')) {
+                throw new Error('Escape key did not close Organize Magnifier modal');
+            }
+
+            // Insert blank page & select Odd -> Bulk Rotate 180 + Extract Selected
+            document.getElementById('insert-blank-btn').click();
+            if (document.getElementById('total-pages-badge').textContent.trim() !== '3') {
+                throw new Error('Insert Blank did not increment total pages to 3');
+            }
+            document.getElementById('org-select-odd').click();
+            document.getElementById('org-bulk-rotate-180').click();
+            document.getElementById('org-extract-selected-btn').click();
+            await window.__waitForVisible('#result-view', 20000);
+            const dlSel = await window.__readLastDownload();
+            const selDoc = await window.PDFLib.PDFDocument.load(dlSel.bytes);
+            if (selDoc.getPageCount() !== 2) {
+                throw new Error('Expected 2 odd pages in Extract Selected export, got: ' + selDoc.getPageCount());
+            }
+
             document.getElementById('save-pdf-btn').click();
             await window.__waitForVisible('#result-view', 20000);
             document.getElementById('download-organized-btn').click();
@@ -485,20 +581,22 @@ const TOOL_SPECS = [
             if (!dl || !dl.filename.endsWith('.pdf') || !dl.ascii.startsWith('%PDF-')) {
                 throw new Error('Invalid organize export: ' + JSON.stringify(dl));
             }
-            return { filename: dl.filename, size: dl.size, thumbTransform };
+            return { filename: dl.filename, totalPages: 3, extractedPages: selDoc.getPageCount(), thumbTransform };
         `,
     },
     {
         slug: 'pdf-to-jpg',
         run: () => `
-            const f = await window.__makeSamplePdfFile('PagesToImg.pdf', 2);
+            const f = await window.__makeSamplePdfFile('PagesToImg.pdf', 3);
             window.__feedFiles('#pdf-to-jpg-file-input', [f]);
             await window.__waitForVisible('#workspace-view');
             await new Promise((r) => setTimeout(r, 500));
+
+            // 1. Standard JPG + ZIP
             document.getElementById('convert-action-btn').click();
             await window.__waitForVisible('#result-view', 25000);
             document.getElementById('download-zip-btn').click();
-            await new Promise((r) => setTimeout(r, 500));
+            await new Promise((r) => setTimeout(r, 400));
             const dlZip = await window.__readLastDownload();
             if (!dlZip || !dlZip.filename.endsWith('.zip') || !dlZip.ascii.startsWith('PK')) {
                 throw new Error('Invalid pdf-to-jpg ZIP export: ' + JSON.stringify(dlZip));
@@ -509,7 +607,47 @@ const TOOL_SPECS = [
             if (!dlJpg || !dlJpg.filename.endsWith('.jpg') || !dlJpg.headerHex.startsWith('ff d8 ff')) {
                 throw new Error('Invalid pdf-to-jpg JPEG export: ' + JSON.stringify(dlJpg));
             }
-            return { zipSize: dlZip.size, jpgFile: dlJpg.filename, jpgHeader: dlJpg.headerHex.slice(0, 11) };
+
+            // Zoom modal open + close
+            document.querySelector('#converted-images-grid .btn-zoom-entry').click();
+            await window.__waitForVisible('#p2j-preview-modal', 5000);
+            document.getElementById('p2j-modal-close-btn').click();
+            if (!document.getElementById('p2j-preview-modal').classList.contains('hidden')) {
+                throw new Error('Close button did not dismiss PDF-to-JPG preview modal');
+            }
+
+            // 2. Odd pages + WebP format -> RIFF....WEBP
+            document.getElementById('p2j-select-odd').click();
+            const webpRadio = document.querySelector('input[name="image-format"][value="webp"]');
+            webpRadio.checked = true;
+            webpRadio.dispatchEvent(new Event('change', { bubbles: true }));
+            document.getElementById('convert-action-btn').click();
+            await window.__waitForVisible('#result-view', 25000);
+            if (document.querySelectorAll('#converted-images-grid .converted-image-card').length !== 2) {
+                throw new Error('Odd filter on 3 pages should convert 2 pages');
+            }
+            document.querySelector('#converted-images-grid .btn-download-single').click();
+            await new Promise((r) => setTimeout(r, 150));
+            const dlWebp = await window.__readLastDownload();
+            if (!dlWebp || !dlWebp.filename.endsWith('.webp') || !dlWebp.headerHex.startsWith('52 49 46 46')) {
+                throw new Error('Invalid WebP export: ' + JSON.stringify(dlWebp));
+            }
+
+            // 3. Single page TIFF -> Baseline LE header 49 49 2a 00
+            document.querySelector('#pages-preview-grid .page-thumbnail-card[data-page="3"]').click();
+            const tifRadio = document.querySelector('input[name="image-format"][value="tif"]');
+            tifRadio.checked = true;
+            tifRadio.dispatchEvent(new Event('change', { bubbles: true }));
+            document.getElementById('convert-action-btn').click();
+            await window.__waitForVisible('#result-view', 25000);
+            document.querySelector('#converted-images-grid .btn-download-single').click();
+            await new Promise((r) => setTimeout(r, 150));
+            const dlTif = await window.__readLastDownload();
+            if (!dlTif || !dlTif.filename.endsWith('.tif') || !dlTif.headerHex.startsWith('49 49 2a 00')) {
+                throw new Error('Invalid Baseline TIFF export: ' + JSON.stringify(dlTif));
+            }
+
+            return { zipSize: dlZip.size, jpgHeader: dlJpg.headerHex.slice(0, 11), webpFile: dlWebp.filename, tifFile: dlTif.filename };
         `,
     },
     {
@@ -527,6 +665,17 @@ const TOOL_SPECS = [
             window.__feedFiles('#jpg-file-input', [img1, img2]);
             await window.__waitForVisible('#workspace-view');
             await new Promise((r) => setTimeout(r, 300));
+
+            // Drag-and-drop third image directly onto active workspace
+            const img3 = await window.__makeSamplePngFile('SmallThree.png', 80, 120, 'SMALL');
+            const dt = new DataTransfer();
+            dt.items.add(img3);
+            document.getElementById('workspace-view').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+            await new Promise((r) => setTimeout(r, 350));
+            if (document.getElementById('queue-count').textContent.trim() !== '3') {
+                throw new Error('Workspace drop append failed, queue-count: ' + document.getElementById('queue-count').textContent);
+            }
+
             const pageSizeSel = document.getElementById('page-size-select');
             pageSizeSel.value = 'fit';
             pageSizeSel.dispatchEvent(new Event('change', { bubbles: true }));
@@ -537,16 +686,28 @@ const TOOL_SPECS = [
             document.getElementById('create-pdf-btn').click();
             await window.__waitForVisible('#result-view', 20000);
             document.getElementById('download-pdf-btn').click();
-            const dl = await window.__readLastDownload();
-            if (!dl || !dl.filename.endsWith('.pdf') || !dl.ascii.startsWith('%PDF-')) {
-                throw new Error('Invalid jpg-to-pdf export: ' + JSON.stringify(dl));
-            }
-            const outDoc = await window.PDFLib.PDFDocument.load(dl.bytes);
-            const p0Size = outDoc.getPage(0).getSize();
+            const dlFit = await window.__readLastDownload();
+            const fitDoc = await window.PDFLib.PDFDocument.load(dlFit.bytes);
+            const p0Size = fitDoc.getPage(0).getSize();
             if (Math.abs(p0Size.width - 300) > 1 || Math.abs(p0Size.height - 150) > 1) {
                 throw new Error('Fit mode page dimensions mismatch: ' + JSON.stringify(p0Size));
             }
-            return { filename: dl.filename, p0Size };
+
+            // Now verify US Legal (612 x 1008 pt) + Scale small image up option
+            pageSizeSel.value = 'legal';
+            pageSizeSel.dispatchEvent(new Event('change', { bubbles: true }));
+            document.getElementById('orientation-select').value = 'portrait';
+            document.getElementById('scale-up-checkbox').checked = true;
+            document.getElementById('create-pdf-btn').click();
+            await window.__waitForVisible('#result-view', 20000);
+            document.getElementById('download-pdf-btn').click();
+            const dlLegal = await window.__readLastDownload();
+            const legalDoc = await window.PDFLib.PDFDocument.load(dlLegal.bytes);
+            const legalSize = legalDoc.getPage(2).getSize();
+            if (legalDoc.getPageCount() !== 3 || Math.round(legalSize.width) !== 612 || Math.round(legalSize.height) !== 1008) {
+                throw new Error('Legal portrait dimensions mismatch: ' + JSON.stringify(legalSize));
+            }
+            return { filename: dlLegal.filename, p0FitSize: p0Size, legalSize };
         `,
     },
     {
@@ -804,7 +965,42 @@ const TOOL_SPECS = [
             if (Math.round(crop270.x) !== 0 || Math.round(crop270.width) !== 562) {
                 throw new Error('270deg Top crop mismatch: ' + JSON.stringify(crop270));
             }
-            return { crop90, crop270 };
+
+            // Test Auto-Crop + Blended Multi-Page Preview + Per-Page Individual Crop
+            document.getElementById('crop-reset-btn').click();
+            const f2p = await window.__makeSamplePdfFile('CropMulti.pdf', 2, { text: 'CENTERED INK LINE' });
+            window.__feedFiles('#pdf-file-input', [f2p]);
+            await window.__waitForVisible('#crop-workspace-panel');
+            await new Promise((r) => setTimeout(r, 450));
+            document.getElementById('blend-all-pages-toggle').click();
+            await new Promise((r) => setTimeout(r, 350));
+            document.getElementById('auto-crop-btn').click();
+            const autoTop = parseFloat(document.getElementById('margin-top').value || '0');
+            if (autoTop <= 0) {
+                throw new Error('Auto-Crop did not detect non-zero white margin on sample page');
+            }
+            // Reset margins cleanly before testing exact per-page heights
+            document.querySelector('.preset-btn[data-preset="reset"]').click();
+            const scopeSel = document.getElementById('crop-scope-select');
+            scopeSel.value = 'per-page';
+            scopeSel.dispatchEvent(new Event('change', { bubbles: true }));
+            topInput.value = '40';
+            topInput.dispatchEvent(new Event('change', { bubbles: true }));
+            document.getElementById('crop-next-page-btn').click();
+            await new Promise((r) => setTimeout(r, 300));
+            topInput.value = '20';
+            topInput.dispatchEvent(new Event('change', { bubbles: true }));
+            document.getElementById('apply-crop-btn').click();
+            await window.__waitForVisible('#result-panel', 20000);
+            document.getElementById('download-cropped-pdf-btn').click();
+            const dlPer = await window.__readLastDownload();
+            const docPer = await window.PDFLib.PDFDocument.load(dlPer.bytes);
+            const h1 = docPer.getPage(0).getCropBox().height;
+            const h2 = docPer.getPage(1).getCropBox().height;
+            if (Math.round(h1) !== 752 || Math.round(h2) !== 772) {
+                throw new Error('Per-page crop mismatch (expected 752 & 772): ' + JSON.stringify({ h1, h2 }));
+            }
+            return { crop90, crop270, autoTop, perPageHeights: [h1, h2] };
         `,
     },
     {

@@ -6,6 +6,11 @@
 (function () {
     'use strict';
 
+    // Accepted formats
+    const IMG_EXTS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'avif'];
+    const IMG_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp', 'image/avif'];
+    const ACCEPT_ATTR = IMG_MIMES.join(',') + ',' + IMG_EXTS.map(e => `.${e}`).join(',');
+
     // DOM Elements
     const dropzoneView = document.getElementById('dropzone-view');
     const workspaceView = document.getElementById('workspace-view');
@@ -24,6 +29,7 @@
     const orientationContainer = document.getElementById('orientation-container');
     const orientationSelect = document.getElementById('orientation-select');
     const marginSelect = document.getElementById('margin-select');
+    const scaleUpCheckbox = document.getElementById('scale-up-checkbox');
     const outputFilenameInput = document.getElementById('output-filename');
 
     // Action & Result
@@ -121,7 +127,7 @@
             };
             img.onerror = () => {
                 URL.revokeObjectURL(url);
-                reject(new Error(`Unable to decode "${file.name}". Please ensure it is a valid JPG, PNG, or WebP image.`));
+                reject(new Error(`Unable to decode "${file.name}". Please ensure it is a valid image file (JPG, PNG, WebP, GIF, BMP, or AVIF).`));
             };
             img.src = url;
         });
@@ -300,13 +306,41 @@
     PDFCore.initDropzone({
         dropzoneEl,
         inputEl: fileInput,
-        accept: 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp',
-        acceptExtensions: ['jpg', 'jpeg', 'png', 'webp'],
-        acceptMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+        accept: ACCEPT_ATTR,
+        acceptExtensions: IMG_EXTS,
+        acceptMimeTypes: IMG_MIMES,
         multiple: true,
         onFilesAdded: (files) => addImages(files),
         onError: (errs) => showError(errs.join(' '))
     });
+
+    // Drag-and-drop extra images directly onto the active workspace
+    if (workspaceView) {
+        workspaceView.addEventListener('dragover', (e) => {
+            if (e.dataTransfer && e.dataTransfer.types && Array.from(e.dataTransfer.types).includes('Files')) {
+                e.preventDefault();
+                workspaceView.classList.add('ring-2', 'ring-blue-400', 'rounded-2xl');
+            }
+        });
+        workspaceView.addEventListener('dragleave', (e) => {
+            if (!workspaceView.contains(e.relatedTarget)) {
+                workspaceView.classList.remove('ring-2', 'ring-blue-400', 'rounded-2xl');
+            }
+        });
+        workspaceView.addEventListener('drop', (e) => {
+            workspaceView.classList.remove('ring-2', 'ring-blue-400', 'rounded-2xl');
+            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                e.preventDefault();
+                const { valid, errors } = PDFCore.validateFiles(e.dataTransfer.files, {
+                    acceptExtensions: IMG_EXTS,
+                    acceptMimeTypes: IMG_MIMES,
+                    multiple: true,
+                });
+                if (errors.length > 0) showError(errors.join(' '));
+                if (valid.length > 0) addImages(valid);
+            }
+        });
+    }
 
     // Add More button
     if (addMoreBtn && addMoreInput) {
@@ -318,8 +352,8 @@
         addMoreInput.addEventListener('change', () => {
             if (addMoreInput.files && addMoreInput.files.length > 0) {
                 const { valid, errors } = PDFCore.validateFiles(addMoreInput.files, {
-                    acceptExtensions: ['jpg', 'jpeg', 'png', 'webp'],
-                    acceptMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+                    acceptExtensions: IMG_EXTS,
+                    acceptMimeTypes: IMG_MIMES,
                     multiple: true,
                 });
                 if (errors.length > 0) showError(errors.join(' '));
@@ -396,7 +430,7 @@
         canvas.height = canvasH;
         const ctx = canvas.getContext('2d');
 
-        if (!isPng) {
+        if (isJpeg) {
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(0, 0, canvasW, canvasH);
         }
@@ -409,7 +443,7 @@
 
         if (imgSource.close) imgSource.close();
 
-        const exportFormat = isPng ? 'image/png' : 'image/jpeg';
+        const exportFormat = isJpeg ? 'image/jpeg' : 'image/png';
         const blob = await new Promise(res => canvas.toBlob(res, exportFormat, 0.92));
         canvas.width = 0;
         canvas.height = 0;
@@ -418,9 +452,9 @@
         }
 
         const bytes = new Uint8Array(await blob.arrayBuffer());
-        const embeddedImage = isPng
-            ? await pdfDoc.embedPng(bytes)
-            : await pdfDoc.embedJpg(bytes);
+        const embeddedImage = isJpeg
+            ? await pdfDoc.embedJpg(bytes)
+            : await pdfDoc.embedPng(bytes);
 
         return {
             embeddedImage,
@@ -454,7 +488,11 @@
                 const baseDimensions = {
                     a4: { w: 595.28, h: 841.89 },
                     letter: { w: 612.0, h: 792.0 },
+                    legal: { w: 612.0, h: 1008.0 },
+                    a3: { w: 841.89, h: 1190.55 },
+                    a5: { w: 419.53, h: 595.28 },
                 };
+                const allowUpscale = !!(scaleUpCheckbox && scaleUpCheckbox.checked);
 
                 for (let i = 0; i < imageItems.length; i++) {
                     const item = imageItems[i];
@@ -488,7 +526,9 @@
                     const printableW = Math.max(10, pageWidth - margin * 2);
                     const printableH = Math.max(10, pageHeight - margin * 2);
 
-                    const scale = Math.min(printableW / imgW_pt, printableH / imgH_pt, 1.0);
+                    const scale = allowUpscale
+                        ? Math.min(printableW / imgW_pt, printableH / imgH_pt)
+                        : Math.min(printableW / imgW_pt, printableH / imgH_pt, 1.0);
                     const drawW = imgW_pt * scale;
                     const drawH = imgH_pt * scale;
 
@@ -545,6 +585,7 @@
             if (pageSizeSelect) pageSizeSelect.value = 'a4';
             if (orientationSelect) orientationSelect.value = 'auto';
             if (marginSelect) marginSelect.value = '20';
+            if (scaleUpCheckbox) scaleUpCheckbox.checked = false;
             syncLayoutControls();
             progress.reset();
             resultView?.classList.add('hidden');

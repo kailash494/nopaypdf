@@ -91,12 +91,12 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
             <h2 class="text-xl sm:text-2xl font-bold text-slate-900">Choose Images to Convert to PDF</h2>
             <p class="text-xs sm:text-sm text-slate-500 mt-2 max-w-md">
-                Drag and drop JPG, PNG, or WebP images here, or click to browse. Combine multiple photos into one document.
+                Drag and drop JPG, PNG, WebP, GIF, BMP, or AVIF images here, or click to browse. Combine multiple photos into one document.
             </p>
             <button type="button" class="mt-6 px-6 py-3 rounded-xl bg-blue-600 text-white font-semibold text-sm hover:bg-blue-700 shadow-sm transition-colors pointer-events-none">
                 Select Images
             </button>
-            <input type="file" id="jpg-file-input" class="hidden" multiple accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp">
+            <input type="file" id="jpg-file-input" class="hidden" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif,.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif">
         </div>
     </div>
 
@@ -120,7 +120,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <i data-lucide="plus" class="w-3.5 h-3.5"></i>
                     <span>Add More Images</span>
                 </button>
-                <input type="file" id="add-more-img-input" class="hidden" multiple accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp">
+                <input type="file" id="add-more-img-input" class="hidden" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif,.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif">
 
                 <button type="button" id="sort-az-btn" class="px-3 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium flex items-center gap-1 transition-colors" title="Sort by filename">
                     <i data-lucide="arrow-down-a-z" class="w-3.5 h-3.5"></i>
@@ -154,6 +154,9 @@ require_once __DIR__ . '/../includes/header.php';
                     <select id="page-size-select" class="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium">
                         <option value="a4" selected>A4 (210 × 297 mm)</option>
                         <option value="letter">US Letter (8.5 × 11 in)</option>
+                        <option value="legal">US Legal (8.5 × 14 in)</option>
+                        <option value="a3">A3 (297 × 420 mm)</option>
+                        <option value="a5">A5 (148 × 210 mm)</option>
                         <option value="fit">Fit to Image (No extra borders)</option>
                     </select>
                 </div>
@@ -177,6 +180,14 @@ require_once __DIR__ . '/../includes/header.php';
                         <option value="40">Medium Margins (40 pt)</option>
                     </select>
                 </div>
+            </div>
+
+            <div class="pt-1 flex items-center justify-between flex-wrap gap-3">
+                <label for="scale-up-checkbox" class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="scale-up-checkbox" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <span>Scale small images up to fill page area</span>
+                </label>
+                <span class="text-[11px] text-slate-500">Drop more images anywhere on this workspace to append.</span>
             </div>
 
             <!-- Output File Name & Action -->

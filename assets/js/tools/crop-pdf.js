@@ -35,15 +35,21 @@
         const marginLeftInput = document.getElementById('margin-left');
         const marginRightInput = document.getElementById('margin-right');
         const presetBtns = document.querySelectorAll('.preset-btn');
+        const autoCropBtn = document.getElementById('auto-crop-btn');
         const origSizeLabel = document.getElementById('orig-size-label');
         const croppedSizeLabel = document.getElementById('cropped-size-label');
 
         // Scope & Action
         const cropScopeSelect = document.getElementById('crop-scope-select');
         const cropCustomRangeInput = document.getElementById('crop-custom-range-input');
+        const perPageCropControls = document.getElementById('per-page-crop-controls');
+        const copyCropToAllBtn = document.getElementById('copy-crop-to-all-btn');
+        const resetCurrentPageCropBtn = document.getElementById('reset-current-page-crop-btn');
+        const perPageCustomCount = document.getElementById('per-page-custom-count');
         const applyCropBtn = document.getElementById('apply-crop-btn');
 
         // Canvas & Visual Overlay
+        const blendAllPagesToggle = document.getElementById('blend-all-pages-toggle');
         const cropViewportWrap = document.getElementById('crop-viewport-wrap');
         const cropBaseCanvas = document.getElementById('crop-base-canvas');
         const cropMaskOverlay = document.getElementById('crop-mask-overlay');
@@ -80,6 +86,8 @@
             left: 0,
         };
 
+        let blendAllPages = false;
+        const perPageMargins = new Map();
         let lastCroppedPdfBytes = null;
 
         // Init PDF.js
@@ -125,6 +133,37 @@
             resultPanel?.classList.add('hidden');
         }
 
+        function updatePerPageBadge() {
+            if (!perPageCustomCount) return;
+            let count = 0;
+            perPageMargins.forEach((m) => {
+                if (m.top > 0 || m.right > 0 || m.bottom > 0 || m.left > 0) count++;
+            });
+            perPageCustomCount.textContent = `${count} custom page${count === 1 ? '' : 's'}`;
+        }
+
+        function syncActivePageMarginsToMap() {
+            if (cropScopeSelect?.value !== 'per-page') return;
+            perPageMargins.set(currentPage, { ...marginsPt });
+            updatePerPageBadge();
+        }
+
+        function loadActivePageMarginsFromMap() {
+            const saved = perPageMargins.get(currentPage) || { top: 0, right: 0, bottom: 0, left: 0 };
+            marginsPt.top = saved.top;
+            marginsPt.right = saved.right;
+            marginsPt.bottom = saved.bottom;
+            marginsPt.left = saved.left;
+        }
+
+        function updateBlendToggleUI() {
+            if (!blendAllPagesToggle) return;
+            blendAllPagesToggle.setAttribute('aria-pressed', String(blendAllPages));
+            blendAllPagesToggle.className = blendAllPages
+                ? 'px-2.5 py-1 rounded-lg border border-blue-500 bg-blue-600 text-white text-[11px] font-semibold transition-colors cursor-pointer'
+                : 'px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-300 text-slate-700 text-[11px] font-semibold transition-colors cursor-pointer';
+        }
+
         // --- Load Document ---
         async function loadPdfDocument(file) {
             clearError();
@@ -146,6 +185,10 @@
                 marginsPt.right = 0;
                 marginsPt.bottom = 0;
                 marginsPt.left = 0;
+                perPageMargins.clear();
+                blendAllPages = false;
+                updateBlendToggleUI();
+                updatePerPageBadge();
                 lastCroppedPdfBytes = null;
 
                 docFilename.textContent = file.name;
@@ -210,6 +253,38 @@
 
             await page.render({ canvasContext: ctx, viewport }).promise;
 
+            // Blended multi-page overlay mode: darken-composite up to 20 pages to reveal shared text margins
+            if (blendAllPages && totalPages > 1) {
+                const limit = Math.min(totalPages, 20);
+                const offCanvas = document.createElement('canvas');
+                const offCtx = offCanvas.getContext('2d', { alpha: false });
+                try {
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'darken';
+                    for (let p = 1; p <= limit; p++) {
+                        if (p === currentPage) continue;
+                        const otherPage = await pdfDocProxy.getPage(p);
+                        const otherRot = otherPage.rotate || 0;
+                        const baseOtherVp = otherPage.getViewport({ scale: 1.0, rotation: otherRot });
+                        const fitScale = Math.min(
+                            cropBaseCanvas.width / Math.max(1, baseOtherVp.width),
+                            cropBaseCanvas.height / Math.max(1, baseOtherVp.height)
+                        );
+                        const otherVp = otherPage.getViewport({ scale: fitScale, rotation: otherRot });
+                        offCanvas.width = Math.max(1, Math.floor(otherVp.width));
+                        offCanvas.height = Math.max(1, Math.floor(otherVp.height));
+                        offCtx.fillStyle = '#ffffff';
+                        offCtx.fillRect(0, 0, offCanvas.width, offCanvas.height);
+                        await otherPage.render({ canvasContext: offCtx, viewport: otherVp }).promise;
+                        const dx = Math.round((cropBaseCanvas.width - offCanvas.width) / 2);
+                        const dy = Math.round((cropBaseCanvas.height - offCanvas.height) / 2);
+                        ctx.drawImage(offCanvas, dx, dy);
+                    }
+                } finally {
+                    ctx.restore();
+                }
+            }
+
             // Update inputs and visual crop overlay
             updateNumericInputsFromPoints();
             updateVisualCropOverlayFromPoints();
@@ -217,14 +292,18 @@
 
         cropPrevPageBtn?.addEventListener('click', async () => {
             if (currentPage > 1) {
+                syncActivePageMarginsToMap();
                 currentPage--;
+                if (cropScopeSelect?.value === 'per-page') loadActivePageMarginsFromMap();
                 await renderPageCropStage();
             }
         });
 
         cropNextPageBtn?.addEventListener('click', async () => {
             if (currentPage < totalPages) {
+                syncActivePageMarginsToMap();
                 currentPage++;
+                if (cropScopeSelect?.value === 'per-page') loadActivePageMarginsFromMap();
                 await renderPageCropStage();
             }
         });
@@ -321,6 +400,7 @@
             marginsPt.right = Math.min(rightPt, Math.max(0, maxW - marginsPt.left));
 
             invalidateResult();
+            syncActivePageMarginsToMap();
             updateVisualCropOverlayFromPoints();
             if (syncInputs) {
                 updateNumericInputsFromPoints();
@@ -371,9 +451,68 @@
                     marginsPt.left = pagePtWidth * 0.10;
                     marginsPt.right = pagePtWidth * 0.10;
                 }
+                syncActivePageMarginsToMap();
                 updateNumericInputsFromPoints();
                 updateVisualCropOverlayFromPoints();
             });
+        });
+
+        // Auto-Crop White Margins by luminance scan on current/blended canvas
+        autoCropBtn?.addEventListener('click', () => {
+            if (!cropBaseCanvas || cropBaseCanvas.width < 4 || cropBaseCanvas.height < 4) return;
+            clearError();
+            const w = cropBaseCanvas.width;
+            const h = cropBaseCanvas.height;
+            const ctx = cropBaseCanvas.getContext('2d', { alpha: false });
+            const { data } = ctx.getImageData(0, 0, w, h);
+
+            let minX = w;
+            let minY = h;
+            let maxX = -1;
+            let maxY = -1;
+
+            for (let y = 0; y < h; y++) {
+                const rowOffset = y * w * 4;
+                for (let x = 0; x < w; x++) {
+                    const i = rowOffset + x * 4;
+                    if (data[i] < 245 || data[i + 1] < 245 || data[i + 2] < 245) {
+                        if (x < minX) minX = x;
+                        if (x > maxX) maxX = x;
+                        if (y < minY) minY = y;
+                        if (y > maxY) maxY = y;
+                    }
+                }
+            }
+
+            if (maxX < minX || maxY < minY) {
+                showError('No non-white content detected on the preview to auto-crop.');
+                return;
+            }
+
+            const padPt = 6;
+            const maxW = Math.max(0, pagePtWidth - 36);
+            const maxH = Math.max(0, pagePtHeight - 36);
+
+            const rawTop = Math.max(0, (minY / displayScale) - padPt);
+            const rawBottom = Math.max(0, ((h - 1 - maxY) / displayScale) - padPt);
+            const rawLeft = Math.max(0, (minX / displayScale) - padPt);
+            const rawRight = Math.max(0, ((w - 1 - maxX) / displayScale) - padPt);
+
+            marginsPt.top = Math.min(rawTop, maxH);
+            marginsPt.bottom = Math.min(rawBottom, Math.max(0, maxH - marginsPt.top));
+            marginsPt.left = Math.min(rawLeft, maxW);
+            marginsPt.right = Math.min(rawRight, Math.max(0, maxW - marginsPt.left));
+
+            invalidateResult();
+            syncActivePageMarginsToMap();
+            updateNumericInputsFromPoints();
+            updateVisualCropOverlayFromPoints();
+        });
+
+        blendAllPagesToggle?.addEventListener('click', async () => {
+            blendAllPages = !blendAllPages;
+            updateBlendToggleUI();
+            await renderPageCropStage();
         });
 
         // --- Interactive Mouse & Touch Dragging for Crop Box ---
@@ -458,6 +597,7 @@
             marginsPt.bottom = (cHeight - (newTop + newHeight)) / displayScale;
 
             invalidateResult();
+            syncActivePageMarginsToMap();
             updateVisualCropOverlayFromPoints();
             updateNumericInputsFromPoints();
         });
@@ -474,12 +614,46 @@
         // Scope Selector
         cropScopeSelect?.addEventListener('change', () => {
             invalidateResult();
-            if (cropScopeSelect.value === 'custom') {
+            const val = cropScopeSelect.value;
+            if (val === 'custom') {
                 cropCustomRangeInput.classList.remove('hidden');
                 cropCustomRangeInput.focus();
             } else {
                 cropCustomRangeInput.classList.add('hidden');
             }
+            if (perPageCropControls) {
+                perPageCropControls.classList.toggle('hidden', val !== 'per-page');
+            }
+            if (val === 'per-page') {
+                if (!perPageMargins.has(currentPage) && (marginsPt.top > 0 || marginsPt.right > 0 || marginsPt.bottom > 0 || marginsPt.left > 0)) {
+                    perPageMargins.set(currentPage, { ...marginsPt });
+                }
+                loadActivePageMarginsFromMap();
+                updatePerPageBadge();
+                updateNumericInputsFromPoints();
+                updateVisualCropOverlayFromPoints();
+            }
+        });
+
+        copyCropToAllBtn?.addEventListener('click', () => {
+            syncActivePageMarginsToMap();
+            for (let p = 1; p <= totalPages; p++) {
+                perPageMargins.set(p, { ...marginsPt });
+            }
+            invalidateResult();
+            updatePerPageBadge();
+        });
+
+        resetCurrentPageCropBtn?.addEventListener('click', () => {
+            marginsPt.top = 0;
+            marginsPt.right = 0;
+            marginsPt.bottom = 0;
+            marginsPt.left = 0;
+            perPageMargins.delete(currentPage);
+            invalidateResult();
+            updatePerPageBadge();
+            updateNumericInputsFromPoints();
+            updateVisualCropOverlayFromPoints();
         });
 
         // --- Non-Destructive Vector Crop Execution via pdf-lib ---
@@ -505,10 +679,20 @@
                     return;
                 }
                 targetPages = parsed.flatPages;
+            } else if (scope === 'per-page') {
+                syncActivePageMarginsToMap();
+                perPageMargins.forEach((m, pageNum) => {
+                    if (m.top > 0 || m.right > 0 || m.bottom > 0 || m.left > 0) {
+                        targetPages.push(pageNum);
+                    }
+                });
+                targetPages.sort((a, b) => a - b);
             }
 
             if (targetPages.length === 0) {
-                showError('No pages matched the selected crop scope.');
+                showError(scope === 'per-page'
+                    ? 'Set non-zero crop margins on at least one page before cropping.'
+                    : 'No pages matched the selected crop scope.');
                 return;
             }
 
@@ -522,12 +706,14 @@
                 const { PDFDocument } = window.PDFLib;
                 const pdfDoc = await PDFDocument.load(originalArrayBuffer.slice(0));
 
-                const mL = marginsPt.left;
-                const mR = marginsPt.right;
-                const mT = marginsPt.top;
-                const mB = marginsPt.bottom;
-
                 for (const pageNum of targetPages) {
+                    const activeM = scope === 'per-page'
+                        ? (perPageMargins.get(pageNum) || { top: 0, right: 0, bottom: 0, left: 0 })
+                        : marginsPt;
+                    const mL = activeM.left;
+                    const mR = activeM.right;
+                    const mT = activeM.top;
+                    const mB = activeM.bottom;
                     const page = pdfDoc.getPage(pageNum - 1);
                     const box = PDFRender.getEffectivePageBox(page);
                     const curX = box.x;
@@ -618,6 +804,10 @@
             originalFile = null;
             originalArrayBuffer = null;
             lastCroppedPdfBytes = null;
+            perPageMargins.clear();
+            blendAllPages = false;
+            updateBlendToggleUI();
+            updatePerPageBadge();
             if (pdfFileInput) pdfFileInput.value = '';
             if (cropBaseCanvas) {
                 cropBaseCanvas.width = 0;

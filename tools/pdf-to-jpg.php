@@ -131,13 +131,21 @@ require_once __DIR__ . '/../includes/header.php';
                 <div>
                     <span id="image-format-label" class="block text-xs font-semibold text-slate-700 mb-2">Image Format</span>
                     <div role="radiogroup" aria-labelledby="image-format-label" class="grid grid-cols-2 gap-2">
-                        <label class="flex items-center justify-center gap-2 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50/50 has-[:checked]:text-blue-700 text-xs font-semibold">
+                        <label class="flex items-center justify-center gap-1.5 p-2 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50/50 has-[:checked]:text-blue-700 text-xs font-semibold">
                             <input type="radio" name="image-format" value="jpg" checked class="sr-only">
-                            <span>JPG (Standard)</span>
+                            <span>JPG</span>
                         </label>
-                        <label class="flex items-center justify-center gap-2 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50/50 has-[:checked]:text-blue-700 text-xs font-semibold">
+                        <label class="flex items-center justify-center gap-1.5 p-2 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50/50 has-[:checked]:text-blue-700 text-xs font-semibold">
                             <input type="radio" name="image-format" value="png" class="sr-only">
-                            <span>PNG (Lossless)</span>
+                            <span>PNG</span>
+                        </label>
+                        <label class="flex items-center justify-center gap-1.5 p-2 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50/50 has-[:checked]:text-blue-700 text-xs font-semibold">
+                            <input type="radio" name="image-format" value="webp" class="sr-only">
+                            <span>WebP</span>
+                        </label>
+                        <label class="flex items-center justify-center gap-1.5 p-2 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50/50 has-[:checked]:text-blue-700 text-xs font-semibold">
+                            <input type="radio" name="image-format" value="tif" class="sr-only">
+                            <span>TIFF</span>
                         </label>
                     </div>
                 </div>
@@ -155,10 +163,10 @@ require_once __DIR__ . '/../includes/header.php';
                     </p>
                 </div>
 
-                <!-- JPEG Quality Slider (Shown only when JPG selected) -->
+                <!-- JPG / WebP Quality Slider -->
                 <div id="quality-slider-container">
                     <div class="flex items-center justify-between text-xs font-semibold text-slate-700 mb-2">
-                        <label for="jpg-quality">JPEG Quality</label>
+                        <label for="jpg-quality">Image Quality</label>
                         <span id="quality-display" class="text-blue-600 font-bold">88%</span>
                     </div>
                     <input
@@ -207,8 +215,15 @@ require_once __DIR__ . '/../includes/header.php';
 
         <!-- Thumbnail Gallery for Visual Selection -->
         <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3">
-            <div class="flex items-center justify-between text-xs px-1">
-                <span class="font-bold text-slate-800">Preview & Page Selection:</span>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs px-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-bold text-slate-800 mr-1">Preview &amp; Select:</span>
+                    <button type="button" id="p2j-select-all" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium text-slate-700">All</button>
+                    <button type="button" id="p2j-select-odd" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium text-slate-700">Odd</button>
+                    <button type="button" id="p2j-select-even" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium text-slate-700">Even</button>
+                    <button type="button" id="p2j-select-invert" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium text-slate-700">Invert</button>
+                    <button type="button" id="p2j-select-clear" class="px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800">Clear</button>
+                </div>
                 <span class="text-slate-500">
                     <span id="selected-pages-count" class="font-bold text-blue-600">0</span> pages selected
                 </span>
@@ -270,6 +285,22 @@ require_once __DIR__ . '/../includes/header.php';
             <!-- Exported Images Grid -->
             <div id="converted-images-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                 <!-- Image cards injected by JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Zoom Lightbox Preview Modal -->
+    <div id="p2j-preview-modal" role="dialog" aria-modal="true" aria-labelledby="p2j-modal-title" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden border border-slate-200">
+            <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-3">
+                <h3 id="p2j-modal-title" class="text-sm font-bold text-slate-900 truncate">Image Preview</h3>
+                <button type="button" id="p2j-modal-close-btn" aria-label="Close preview" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <div class="flex-1 overflow-auto bg-slate-100 p-4 flex items-center justify-center">
+                <img id="p2j-modal-img" src="" alt="Full resolution preview" class="max-w-full max-h-[75vh] object-contain rounded-lg shadow-md bg-white hidden">
+                <canvas id="p2j-modal-canvas" class="max-w-full h-auto rounded-lg shadow-md bg-white hidden"></canvas>
             </div>
         </div>
     </div>

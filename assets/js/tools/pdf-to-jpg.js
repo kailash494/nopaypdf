@@ -31,6 +31,19 @@
     const rangeFeedback = document.getElementById('range-preview-feedback');
     const selectedPagesCountEl = document.getElementById('selected-pages-count');
     const pagesPreviewGrid = document.getElementById('pages-preview-grid');
+    const selectAllBtn = document.getElementById('p2j-select-all');
+    const selectOddBtn = document.getElementById('p2j-select-odd');
+    const selectEvenBtn = document.getElementById('p2j-select-even');
+    const selectInvertBtn = document.getElementById('p2j-select-invert');
+    const selectClearBtn = document.getElementById('p2j-select-clear');
+
+    // Preview Modal
+    const previewModal = document.getElementById('p2j-preview-modal');
+    const previewModalTitle = document.getElementById('p2j-modal-title');
+    const previewModalImg = document.getElementById('p2j-modal-img');
+    const previewModalCanvas = document.getElementById('p2j-modal-canvas');
+    const previewModalCloseBtn = document.getElementById('p2j-modal-close-btn');
+    let lastModalTrigger = null;
 
     // Action & Result
     const convertBtn = document.getElementById('convert-action-btn');
@@ -87,19 +100,61 @@
         convertedImagesGrid.innerHTML = '';
     }
 
-    // Format toggle (JPG vs PNG)
+    // Format toggle (JPG / PNG / WebP / TIFF)
     formatRadios.forEach(radio => {
         radio.addEventListener('change', () => {
-            const isJpg = document.querySelector('input[name="image-format"]:checked')?.value === 'jpg';
+            const val = document.querySelector('input[name="image-format"]:checked')?.value || 'jpg';
+            const usesLossyQuality = val === 'jpg' || val === 'webp';
             if (qualitySliderContainer) {
-                if (isJpg) {
-                    qualitySliderContainer.classList.remove('hidden');
-                } else {
-                    qualitySliderContainer.classList.add('hidden');
-                }
+                qualitySliderContainer.classList.toggle('hidden', !usesLossyQuality);
             }
         });
     });
+
+    function applyQuickSelection(pagesFn) {
+        if (totalPages === 0) return;
+        selectedPages = pagesFn();
+        const isAll = selectedPages.size === totalPages;
+        const targetScopeRadio = document.querySelector(`input[name="page-scope"][value="${isAll ? 'all' : 'custom'}"]`);
+        if (targetScopeRadio) targetScopeRadio.checked = true;
+        if (customRangeRow) customRangeRow.classList.toggle('hidden', isAll);
+        if (!isAll) syncRangeInputFromSelection();
+        updateThumbnailSelectionUI();
+    }
+
+    if (selectAllBtn) {
+        selectAllBtn.addEventListener('click', () => applyQuickSelection(() => {
+            const s = new Set();
+            for (let i = 1; i <= totalPages; i++) s.add(i);
+            return s;
+        }));
+    }
+    if (selectOddBtn) {
+        selectOddBtn.addEventListener('click', () => applyQuickSelection(() => {
+            const s = new Set();
+            for (let i = 1; i <= totalPages; i += 2) s.add(i);
+            return s;
+        }));
+    }
+    if (selectEvenBtn) {
+        selectEvenBtn.addEventListener('click', () => applyQuickSelection(() => {
+            const s = new Set();
+            for (let i = 2; i <= totalPages; i += 2) s.add(i);
+            return s;
+        }));
+    }
+    if (selectInvertBtn) {
+        selectInvertBtn.addEventListener('click', () => applyQuickSelection(() => {
+            const s = new Set();
+            for (let i = 1; i <= totalPages; i++) {
+                if (!selectedPages.has(i)) s.add(i);
+            }
+            return s;
+        }));
+    }
+    if (selectClearBtn) {
+        selectClearBtn.addEventListener('click', () => applyQuickSelection(() => new Set()));
+    }
 
     // Quality slider display
     if (qualitySlider && qualityDisplay) {
@@ -333,6 +388,120 @@
         });
     }
 
+    function encodeCanvasToBaselineTiff(canvas, dpi) {
+        const w = canvas.width;
+        const h = canvas.height;
+        const rgba = canvas.getContext('2d').getImageData(0, 0, w, h).data;
+        const pixelBytes = w * h * 3;
+        const headerOffset = 8;
+        const ifdCount = 12;
+        const ifdBytes = 2 + ifdCount * 12 + 4;
+        const extraDataStart = headerOffset + ifdBytes; // 158
+        const bitsPerSampleOffset = extraDataStart; // 6 bytes
+        const xResOffset = extraDataStart + 6; // 8 bytes
+        const yResOffset = extraDataStart + 14; // 8 bytes
+        const pixelStart = extraDataStart + 22; // 180
+
+        const buf = new ArrayBuffer(pixelStart + pixelBytes);
+        const view = new DataView(buf);
+        const out = new Uint8Array(buf);
+
+        // Little-endian TIFF header ("II", 42, IFD offset 8)
+        view.setUint8(0, 0x49);
+        view.setUint8(1, 0x49);
+        view.setUint16(2, 42, true);
+        view.setUint32(4, headerOffset, true);
+        view.setUint16(headerOffset, ifdCount, true);
+
+        let entryPos = headerOffset + 2;
+        const writeTag = (tag, type, count, valueOrOffset) => {
+            view.setUint16(entryPos, tag, true);
+            view.setUint16(entryPos + 2, type, true);
+            view.setUint32(entryPos + 4, count, true);
+            if (type === 3 && count === 1) {
+                view.setUint16(entryPos + 8, valueOrOffset, true);
+                view.setUint16(entryPos + 10, 0, true);
+            } else {
+                view.setUint32(entryPos + 8, valueOrOffset, true);
+            }
+            entryPos += 12;
+        };
+
+        writeTag(256, 4, 1, w); // ImageWidth
+        writeTag(257, 4, 1, h); // ImageLength
+        writeTag(258, 3, 3, bitsPerSampleOffset); // BitsPerSample [8,8,8]
+        writeTag(259, 3, 1, 1); // Compression: uncompressed
+        writeTag(262, 3, 1, 2); // PhotometricInterpretation: RGB
+        writeTag(273, 4, 1, pixelStart); // StripOffsets
+        writeTag(277, 3, 1, 3); // SamplesPerPixel
+        writeTag(278, 4, 1, h); // RowsPerStrip
+        writeTag(279, 4, 1, pixelBytes); // StripByteCounts
+        writeTag(282, 5, 1, xResOffset); // XResolution
+        writeTag(283, 5, 1, yResOffset); // YResolution
+        writeTag(296, 3, 1, 2); // ResolutionUnit: inch
+        view.setUint32(entryPos, 0, true); // Next IFD = 0
+
+        view.setUint16(bitsPerSampleOffset, 8, true);
+        view.setUint16(bitsPerSampleOffset + 2, 8, true);
+        view.setUint16(bitsPerSampleOffset + 4, 8, true);
+
+        const safeDpi = Math.max(72, Math.round(dpi || 150));
+        view.setUint32(xResOffset, safeDpi, true);
+        view.setUint32(xResOffset + 4, 1, true);
+        view.setUint32(yResOffset, safeDpi, true);
+        view.setUint32(yResOffset + 4, 1, true);
+
+        let pOut = pixelStart;
+        for (let i = 0; i < rgba.length; i += 4) {
+            out[pOut++] = rgba[i];
+            out[pOut++] = rgba[i + 1];
+            out[pOut++] = rgba[i + 2];
+        }
+
+        return new Blob([buf], { type: 'image/tiff' });
+    }
+
+    async function openPreviewModal({ title, imgUrl, isTiff, pageNum, triggerEl }) {
+        if (!previewModal) return;
+        lastModalTrigger = triggerEl || document.activeElement;
+        if (previewModalTitle) previewModalTitle.textContent = title || 'Image Preview';
+
+        if (!isTiff && imgUrl && previewModalImg) {
+            previewModalCanvas?.classList.add('hidden');
+            previewModalImg.src = imgUrl;
+            previewModalImg.classList.remove('hidden');
+        } else if (currentPdfProxy && pageNum && previewModalCanvas) {
+            previewModalImg?.classList.add('hidden');
+            previewModalCanvas.classList.remove('hidden');
+            await PDFRender.renderPageToCanvas(currentPdfProxy, pageNum, {
+                maxWidth: 1100,
+                targetCanvas: previewModalCanvas,
+            });
+        }
+        previewModal.classList.remove('hidden');
+        previewModalCloseBtn?.focus();
+    }
+
+    function closePreviewModal() {
+        if (!previewModal || previewModal.classList.contains('hidden')) return;
+        previewModal.classList.add('hidden');
+        if (previewModalImg) previewModalImg.src = '';
+        if (lastModalTrigger && typeof lastModalTrigger.focus === 'function') {
+            lastModalTrigger.focus();
+        }
+    }
+
+    previewModalCloseBtn?.addEventListener('click', closePreviewModal);
+    previewModal?.addEventListener('click', (e) => {
+        if (e.target === previewModal) closePreviewModal();
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && previewModal && !previewModal.classList.contains('hidden')) {
+            e.preventDefault();
+            closePreviewModal();
+        }
+    });
+
     // Conversion Execution Engine
     if (convertBtn) {
         convertBtn.addEventListener('click', async () => {
@@ -360,15 +529,22 @@
                 return;
             }
 
+            const FORMAT_META = {
+                jpg: { mime: 'image/jpeg', ext: 'jpg' },
+                png: { mime: 'image/png', ext: 'png' },
+                webp: { mime: 'image/webp', ext: 'webp' },
+                tif: { mime: 'image/tiff', ext: 'tif' },
+            };
             const format = document.querySelector('input[name="image-format"]:checked')?.value || 'jpg';
-            const mimeType = format === 'png' ? 'image/png' : 'image/jpeg';
-            const ext = format === 'png' ? 'png' : 'jpg';
+            const fmtMeta = FORMAT_META[format] || FORMAT_META.jpg;
+            const mimeType = fmtMeta.mime;
+            const ext = fmtMeta.ext;
 
             const dpiVal = parseInt(dpiSelect?.value || '150', 10);
             // 72 DPI = 1.0 scale; 150 DPI = 2.083; 300 DPI = 4.166
             const scale = dpiVal / 72;
 
-            const qualityVal = format === 'jpg'
+            const qualityVal = (format === 'jpg' || format === 'webp')
                 ? parseFloat((parseInt(qualitySlider?.value || '88', 10) / 100).toFixed(2))
                 : 1.0;
 
@@ -402,8 +578,8 @@
 
                     const ctx = canvas.getContext('2d', { alpha: format === 'png' });
 
-                    // Paint solid white background for JPEG so transparent PDFs don't export black
-                    if (format === 'jpg') {
+                    // Paint solid white background for non-alpha image formats
+                    if (format !== 'png') {
                         ctx.fillStyle = '#ffffff';
                         ctx.fillRect(0, 0, canvas.width, canvas.height);
                     }
@@ -413,8 +589,14 @@
                     const outWidth = canvas.width;
                     const outHeight = canvas.height;
 
-                    // Extract single Blob cleanly (avoids keeping duplicate Uint8Array buffers in memory)
-                    const blob = await new Promise(resolve => canvas.toBlob(resolve, mimeType, qualityVal));
+                    let blob;
+                    let cardThumbUrl = '';
+                    if (format === 'tif') {
+                        blob = encodeCanvasToBaselineTiff(canvas, dpiVal);
+                        cardThumbUrl = canvas.toDataURL('image/png');
+                    } else {
+                        blob = await new Promise(resolve => canvas.toBlob(resolve, mimeType, qualityVal));
+                    }
                     canvas.width = 0;
                     canvas.height = 0;
 
@@ -429,8 +611,12 @@
                     convertedEntries.push({
                         pageNum,
                         name: imgFileName,
+                        mimeType,
+                        ext,
+                        isTiff: format === 'tif',
                         blob,
                         url: previewUrl,
+                        cardThumbUrl: cardThumbUrl || previewUrl,
                         width: outWidth,
                         height: outHeight,
                         sizeBytes: blob.size,
@@ -449,8 +635,11 @@
                     card.className = 'converted-image-card bg-white p-3 rounded-xl border border-slate-200 shadow-xs flex flex-col justify-between';
                     card.innerHTML = `
                         <div>
-                            <div class="w-full h-[150px] bg-slate-50 border border-slate-100 rounded-lg overflow-hidden flex items-center justify-center p-1 mb-2">
-                                <img src="${entry.url}" alt="${safeName}" class="max-h-full max-w-full object-contain">
+                            <div class="w-full h-[150px] bg-slate-50 border border-slate-100 rounded-lg overflow-hidden flex items-center justify-center p-1 mb-2 relative group">
+                                <img src="${entry.cardThumbUrl}" alt="${safeName}" class="max-h-full max-w-full object-contain">
+                                <button type="button" class="btn-zoom-entry absolute top-1.5 right-1.5 p-1.5 rounded-lg bg-white/90 hover:bg-white text-slate-700 shadow-xs border border-slate-200" aria-label="Zoom ${safeName}" title="Inspect full size">
+                                    <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i>
+                                </button>
                             </div>
                             <div class="px-0.5">
                                 <div class="flex items-center justify-between text-xs font-bold text-slate-800">
@@ -470,7 +659,16 @@
                     `;
 
                     card.querySelector('.btn-download-single')?.addEventListener('click', () => {
-                        PDFCore.downloadBlob(entry.blob, entry.name, mimeType);
+                        PDFCore.downloadBlob(entry.blob, entry.name, entry.mimeType);
+                    });
+                    card.querySelector('.btn-zoom-entry')?.addEventListener('click', (e) => {
+                        openPreviewModal({
+                            title: `${entry.name} (${entry.width} × ${entry.height} px)`,
+                            imgUrl: entry.url,
+                            isTiff: entry.isTiff,
+                            pageNum: entry.pageNum,
+                            triggerEl: e.currentTarget,
+                        });
                     });
 
                     convertedImagesGrid.appendChild(card);
@@ -521,12 +719,13 @@
         downloadZipBtn.addEventListener('click', async () => {
             if (convertedEntries.length === 0) return;
             const format = document.querySelector('input[name="image-format"]:checked')?.value || 'jpg';
-            const mimeType = format === 'png' ? 'image/png' : 'image/jpeg';
+            const mimeMap = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', tif: 'image/tiff' };
+            const mimeType = mimeMap[format] || 'image/jpeg';
             const baseName = PDFCore.sanitizeFilename(currentFile?.name || 'document', 'pdf').replace(/\.pdf$/i, '') || 'document';
 
             if (convertedEntries.length === 1) {
                 const single = convertedEntries[0];
-                PDFCore.downloadBlob(single.blob, single.name, mimeType);
+                PDFCore.downloadBlob(single.blob, single.name, single.mimeType || mimeType);
             } else {
                 const zip = new window.JSZip();
                 convertedEntries.forEach((e) => zip.file(e.name, e.blob, { binary: true }));

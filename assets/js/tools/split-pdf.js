@@ -1,59 +1,98 @@
 /**
- * NoPayPDF - Split PDF Client-Side Controller
- * 100% In-Browser Execution via pdf-lib, PDF.js & JSZip
+ * NoPayPDF - Split PDF Tool
+ * 100% Client-Side Visual Selection, Split Points Dividers, Every-X & Range Splitting
  */
 
-(function () {
-    'use strict';
+document.addEventListener('DOMContentLoaded', () => {
+    const SEGMENT_STYLES = [
+        { badge: 'bg-blue-100 text-blue-800', ring: 'border-blue-300 bg-blue-50/40' },
+        { badge: 'bg-emerald-100 text-emerald-800', ring: 'border-emerald-300 bg-emerald-50/40' },
+        { badge: 'bg-amber-100 text-amber-800', ring: 'border-amber-300 bg-amber-50/40' },
+        { badge: 'bg-purple-100 text-purple-800', ring: 'border-purple-300 bg-purple-50/40' },
+    ];
 
-    // DOM Elements
     const dropzoneView = document.getElementById('dropzone-view');
+    const splitDropzone = document.getElementById('split-dropzone');
+    const splitFileInput = document.getElementById('split-file-input');
     const workspaceView = document.getElementById('workspace-view');
-    const dropzoneEl = document.getElementById('split-dropzone');
-    const fileInput = document.getElementById('split-file-input');
-    const changeFileBtn = document.getElementById('change-file-btn');
     const docNameEl = document.getElementById('doc-name');
     const docSizeEl = document.getElementById('doc-size');
     const docPageCountEl = document.getElementById('doc-page-count');
-    const modeTabs = document.querySelectorAll('.split-mode-tab');
-    const modePanels = document.querySelectorAll('.mode-panel');
+    const changeFileBtn = document.getElementById('change-file-btn');
 
-    // Visual selection mode elements
-    const visualGrid = document.getElementById('visual-grid');
+    const tabs = Array.from(document.querySelectorAll('.split-mode-tab'));
+    const panels = Array.from(document.querySelectorAll('.mode-panel'));
+
+    const visualModeSelectBtn = document.getElementById('visual-mode-select-btn');
+    const visualModeDividersBtn = document.getElementById('visual-mode-dividers-btn');
+    const visualModeHint = document.getElementById('visual-mode-hint');
+    const visualSelectToolbar = document.getElementById('visual-select-toolbar');
+    const splitPointsToolbar = document.getElementById('split-points-toolbar');
+    const splitPointsSummary = document.getElementById('split-points-summary');
+    const splitPointsResetBtn = document.getElementById('split-points-reset-btn');
+    const visualOutputFormatBar = document.getElementById('visual-output-format-bar');
+
+    const visSelectAll = document.getElementById('vis-select-all');
+    const visSelectOdd = document.getElementById('vis-select-odd');
+    const visSelectEven = document.getElementById('vis-select-even');
+    const visSelectInvert = document.getElementById('vis-select-invert');
+    const visSelectClear = document.getElementById('vis-select-clear');
     const visSelectedCountEl = document.getElementById('vis-selected-count');
-    const visSelectAllBtn = document.getElementById('vis-select-all');
-    const visSelectOddBtn = document.getElementById('vis-select-odd');
-    const visSelectEvenBtn = document.getElementById('vis-select-even');
-    const visSelectInvertBtn = document.getElementById('vis-select-invert');
-    const visSelectClearBtn = document.getElementById('vis-select-clear');
+    const visualGrid = document.getElementById('visual-grid');
 
-    // Range mode elements
     const rangeInput = document.getElementById('range-input');
-    const rangeFeedback = document.getElementById('range-preview-feedback');
+    const rangePreviewFeedback = document.getElementById('range-preview-feedback');
 
-    // Actions & Result elements
+    const everyXInput = document.getElementById('every-x-input');
+    const everyXPreview = document.getElementById('every-x-preview');
+    const everyXPresetBtns = Array.from(document.querySelectorAll('[data-every-x-preset]'));
+
     const splitActionBtn = document.getElementById('split-action-btn');
     const progressContainer = document.getElementById('split-progress-container');
     const resultView = document.getElementById('result-view');
     const resultSummary = document.getElementById('result-summary');
-    const downloadBtn = document.getElementById('download-split-btn');
+    const downloadSplitBtn = document.getElementById('download-split-btn');
     const downloadBtnLabel = document.getElementById('download-btn-label');
-    const resetBtn = document.getElementById('split-reset-btn');
+    const splitResetBtn = document.getElementById('split-reset-btn');
+
     const errorAlert = document.getElementById('error-alert');
     const errorMessage = document.getElementById('error-message');
     const errorDismissBtn = document.getElementById('error-dismiss-btn');
 
-    // State
-    const progress = PDFCore.createProgress(progressContainer);
-    let activeMode = 'visual';
+    if (!splitDropzone || !window.PDFLib || !window.JSZip) return;
+
     let currentFile = null;
-    let originalBuffer = null;
-    let currentPdfProxy = null;
+    let sourceBytes = null;
     let totalPages = 0;
+    let pdfProxy = null;
+    let thumbCache = new Map();
+    let renderGen = 0;
+
+    let activeMode = 'visual';
+    let visualSubMode = 'select'; // 'select' | 'dividers'
     let selectedPages = new Set();
-    let lastShiftIndex = null;
-    let renderAbortCtrl = null;
-    let lastResultPayload = null; // { type: 'pdf'|'zip', data: Uint8Array|Blob, filename: string }
+    let splitPoints = new Set(); // page numbers 1..(totalPages-1) where a cut occurs after that page
+    let lastClickedPage = null;
+
+    let outputPayload = null;
+    let outputFilename = 'split.zip';
+    let outputMime = 'application/zip';
+
+    function formatBytes(bytes) {
+        if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+        const units = ['B', 'KB', 'MB', 'GB'];
+        const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+        return `${(bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+    }
+
+    function escapeHtml(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
 
     function showError(msg) {
         if (!errorAlert || !errorMessage) return;
@@ -61,533 +100,619 @@
         errorAlert.classList.remove('hidden');
     }
 
-    function clearError() {
+    function hideError() {
         if (errorAlert) errorAlert.classList.add('hidden');
     }
 
-    if (errorDismissBtn) {
-        errorDismissBtn.addEventListener('click', clearError);
+    function renderProgress(pct, label) {
+        if (!progressContainer) return;
+        if (pct === null) {
+            progressContainer.innerHTML = '';
+            return;
+        }
+        const safePct = Math.max(0, Math.min(100, Math.round(pct)));
+        progressContainer.innerHTML = `
+            <div class="space-y-1.5 pt-2">
+                <div class="flex items-center justify-between text-xs font-semibold text-slate-600">
+                    <span>${escapeHtml(label || 'Processing...')}</span>
+                    <span>${safePct}%</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden" role="progressbar" aria-valuenow="${safePct}" aria-valuemin="0" aria-valuemax="100">
+                    <div class="h-full bg-blue-600 transition-all duration-200" style="width:${safePct}%"></div>
+                </div>
+            </div>
+        `;
     }
 
-    function cleanupCurrentPdf() {
-        if (renderAbortCtrl) {
-            renderAbortCtrl.abort();
-            renderAbortCtrl = null;
+    function refreshIcons() {
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+            window.lucide.createIcons();
         }
-        if (currentPdfProxy) {
-            try {
-                currentPdfProxy.destroy();
-            } catch (e) {
-                console.warn('Error destroying pdfProxy:', e);
+    }
+
+    function destroyActiveResources() {
+        renderGen++;
+        if (pdfProxy) {
+            window.PDFRender.destroyDoc(pdfProxy);
+            pdfProxy = null;
+        }
+        thumbCache.clear();
+    }
+
+    function parsePageRanges(str, maxPages) {
+        const cleaned = String(str || '').trim();
+        if (!cleaned) {
+            return { groups: [], flatUnique: [], error: 'Enter at least one page number or range (e.g., 1-2, 4).' };
+        }
+        const parts = cleaned.split(',').map(p => p.trim()).filter(Boolean);
+        const groups = [];
+        const seen = new Set();
+        const flatUnique = [];
+
+        for (const part of parts) {
+            const match = part.match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+            if (!match) {
+                return { groups: [], flatUnique: [], error: `Invalid range syntax: "${part}". Use numbers like 1-3, 5.` };
             }
-            currentPdfProxy = null;
+            const start = parseInt(match[1], 10);
+            const end = match[2] !== undefined ? parseInt(match[2], 10) : start;
+            if (start < 1 || end < 1 || start > maxPages || end > maxPages) {
+                return { groups: [], flatUnique: [], error: `Page numbers must be between 1 and ${maxPages}.` };
+            }
+            const pages = [];
+            const step = start <= end ? 1 : -1;
+            for (let p = start; step > 0 ? p <= end : p >= end; p += step) {
+                pages.push(p);
+                if (!seen.has(p)) {
+                    seen.add(p);
+                    flatUnique.push(p);
+                }
+            }
+            groups.push(pages);
         }
-        visualGrid.innerHTML = '';
-        selectedPages.clear();
-        lastShiftIndex = null;
-        lastResultPayload = null;
+        return { groups, flatUnique, error: null };
     }
 
-    // Switch Mode Tabs
-    modeTabs.forEach(tab => {
-        tab.addEventListener('click', () => {
-            const targetMode = tab.dataset.mode;
-            activeMode = targetMode;
+    function getDividerSegments() {
+        if (totalPages <= 0) return [];
+        const cuts = Array.from(splitPoints)
+            .filter(p => p >= 1 && p < totalPages)
+            .sort((a, b) => a - b);
+        const segments = [];
+        let start = 1;
+        for (const cutAfter of cuts) {
+            const group = [];
+            for (let p = start; p <= cutAfter; p++) group.push(p);
+            segments.push(group);
+            start = cutAfter + 1;
+        }
+        if (start <= totalPages) {
+            const last = [];
+            for (let p = start; p <= totalPages; p++) last.push(p);
+            segments.push(last);
+        }
+        return segments;
+    }
 
-            modeTabs.forEach(t => {
-                t.classList.remove('bg-blue-600', 'text-white');
-                t.classList.add('bg-transparent', 'text-slate-600');
-                t.setAttribute('aria-selected', 'false');
-            });
-            tab.classList.add('bg-blue-600', 'text-white');
-            tab.classList.remove('bg-transparent', 'text-slate-600');
-            tab.setAttribute('aria-selected', 'true');
+    function getEveryXSegments() {
+        if (totalPages <= 0) return { chunkSize: 1, segments: [] };
+        const raw = parseInt(everyXInput ? everyXInput.value : '2', 10);
+        if (!Number.isFinite(raw) || raw < 1) {
+            return { chunkSize: 0, segments: [] };
+        }
+        const chunkSize = Math.min(raw, totalPages);
+        const segments = [];
+        for (let start = 1; start <= totalPages; start += chunkSize) {
+            const group = [];
+            for (let p = start; p < start + chunkSize && p <= totalPages; p++) {
+                group.push(p);
+            }
+            segments.push(group);
+        }
+        return { chunkSize: raw, segments };
+    }
 
-            modePanels.forEach(p => p.classList.add('hidden'));
-            const activePanel = document.getElementById(`mode-panel-${targetMode}`);
-            if (activePanel) activePanel.classList.remove('hidden');
+    function formatSegmentLabels(segments) {
+        return segments.slice(0, 8).map(seg => (
+            seg.length === 1 ? `p.${seg[0]}` : `pp.${seg[0]}-${seg[seg.length - 1]}`
+        )).join(', ') + (segments.length > 8 ? `, +${segments.length - 8} more` : '');
+    }
 
-            lastResultPayload = null;
-            resultView?.classList.add('hidden');
-        });
-    });
+    function updateEveryXPreview() {
+        if (!everyXPreview) return;
+        const { chunkSize, segments } = getEveryXSegments();
+        if (chunkSize < 1) {
+            everyXPreview.textContent = 'Enter a whole number of pages (1 or greater).';
+            everyXPreview.className = 'text-xs text-red-700 bg-red-50 px-3.5 py-2.5 rounded-xl border border-red-200';
+            return;
+        }
+        everyXPreview.textContent = `${totalPages} pages -> ${segments.length} output PDF${segments.length === 1 ? '' : 's'}: ${formatSegmentLabels(segments)}`;
+        everyXPreview.className = 'text-xs text-slate-600 bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200';
+    }
 
-    // Update visual selection counter and UI states
-    function updateVisualSelectionUI() {
+    function updateRangeFeedback() {
+        if (!rangeInput || !rangePreviewFeedback || totalPages === 0) return;
+        if (!rangeInput.value.trim()) {
+            rangePreviewFeedback.textContent = `Document has ${totalPages} pages. Example: 1-${Math.min(2, totalPages)}${totalPages > 2 ? `, ${totalPages}` : ''}`;
+            rangePreviewFeedback.className = 'text-xs text-slate-500 mt-1.5';
+            return;
+        }
+        const parsed = parsePageRanges(rangeInput.value, totalPages);
+        if (parsed.error) {
+            rangePreviewFeedback.textContent = parsed.error;
+            rangePreviewFeedback.className = 'text-xs text-red-600 mt-1.5';
+        } else {
+            rangePreviewFeedback.textContent = `Valid: ${parsed.groups.length} range segment${parsed.groups.length === 1 ? '' : 's'} (${parsed.flatUnique.length} total pages).`;
+            rangePreviewFeedback.className = 'text-xs text-emerald-700 mt-1.5';
+        }
+    }
+
+    function updateSplitPointsSummary() {
+        if (!splitPointsSummary) return;
+        const segments = getDividerSegments();
+        splitPointsSummary.textContent = `${segments.length} output PDF${segments.length === 1 ? '' : 's'}: ${formatSegmentLabels(segments)}`;
+    }
+
+    function updateVisualSelectionCount() {
         if (visSelectedCountEl) {
-            visSelectedCountEl.textContent = selectedPages.size;
+            visSelectedCountEl.textContent = String(selectedPages.size);
         }
-
-        const cards = visualGrid.querySelectorAll('.page-thumbnail-card');
-        cards.forEach(card => {
-            const pageNum = parseInt(card.dataset.page, 10);
-            const isSelected = selectedPages.has(pageNum);
-            const checkbox = card.querySelector('.page-checkbox');
-            if (checkbox) checkbox.checked = isSelected;
-            card.setAttribute('aria-checked', isSelected ? 'true' : 'false');
-
-            if (isSelected) {
-                card.classList.add('selected');
-            } else {
-                card.classList.remove('selected');
-            }
-        });
     }
 
-    // Load file and initiate rendering
-    async function handleFileLoaded(file) {
-        clearError();
-        cleanupCurrentPdf();
+    async function paintCachedThumbnails() {
+        const myGen = ++renderGen;
+        const canvases = Array.from(visualGrid.querySelectorAll('canvas[data-split-page]'));
+        for (const canvas of canvases) {
+            if (myGen !== renderGen) return;
+            const p = parseInt(canvas.getAttribute('data-split-page'), 10);
+            let cached = thumbCache.get(p);
+            if (!cached && pdfProxy) {
+                try {
+                    cached = await window.PDFRender.renderPageToCanvas(pdfProxy, p, { maxWidth: 200 });
+                    if (myGen !== renderGen) return;
+                    thumbCache.set(p, cached);
+                } catch (_) {
+                    continue;
+                }
+            }
+            if (!cached || myGen !== renderGen) continue;
+            canvas.width = cached.width;
+            canvas.height = cached.height;
+            canvas.getContext('2d').drawImage(cached, 0, 0);
+        }
+    }
 
-        currentFile = file;
-        docNameEl.textContent = file.name;
-        docSizeEl.textContent = PDFCore.formatBytes(file.size);
+    function renderVisualGrid() {
+        if (totalPages <= 0) {
+            visualGrid.innerHTML = '';
+            return;
+        }
+
+        if (visualSubMode === 'select') {
+            visualGrid.className = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-4 max-h-[500px] overflow-y-auto p-2';
+            const cards = [];
+            for (let p = 1; p <= totalPages; p++) {
+                const isSelected = selectedPages.has(p);
+                cards.push(`
+                    <button
+                        type="button"
+                        data-page-card="${p}"
+                        aria-pressed="${isSelected ? 'true' : 'false'}"
+                        aria-label="Page ${p}"
+                        class="page-thumbnail-card ${isSelected ? 'selected' : ''} bg-white border border-slate-200 rounded-xl p-2 flex flex-col items-center gap-2 hover:border-blue-400 transition-all text-left"
+                    >
+                        <div class="w-full h-36 bg-slate-50 rounded-lg border border-slate-100 flex items-center justify-center overflow-hidden p-1">
+                            <canvas class="page-thumbnail-canvas max-w-full max-h-full rounded" data-split-page="${p}"></canvas>
+                        </div>
+                        <div class="w-full flex items-center justify-between px-1 text-xs font-semibold ${isSelected ? 'text-blue-700' : 'text-slate-700'}">
+                            <span>Page ${p}</span>
+                            <span class="w-4 h-4 rounded border ${isSelected ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-300 bg-white'} flex items-center justify-center text-[10px]">
+                                ${isSelected ? '✓' : ''}
+                            </span>
+                        </div>
+                    </button>
+                `);
+            }
+            visualGrid.innerHTML = cards.join('');
+            updateVisualSelectionCount();
+        } else {
+            visualGrid.className = 'flex flex-wrap items-stretch gap-2 max-h-[500px] overflow-y-auto p-3 bg-slate-50/60 rounded-2xl border border-slate-200';
+            const segments = getDividerSegments();
+            const segmentByPage = new Map();
+            segments.forEach((seg, segIdx) => {
+                seg.forEach(p => segmentByPage.set(p, segIdx));
+            });
+
+            const chunks = [];
+            for (let p = 1; p <= totalPages; p++) {
+                const segIdx = segmentByPage.get(p) || 0;
+                const style = SEGMENT_STYLES[segIdx % SEGMENT_STYLES.length];
+                chunks.push(`
+                    <div class="w-32 sm:w-36 flex-shrink-0 border-2 ${style.ring} rounded-xl p-2 flex flex-col items-center gap-1.5 shadow-2xs">
+                        <div class="w-full flex items-center justify-between text-[10px] font-bold">
+                            <span class="px-1.5 py-0.5 rounded ${style.badge}">Part ${segIdx + 1}</span>
+                            <span class="text-slate-600">p.${p}</span>
+                        </div>
+                        <div class="w-full h-32 bg-white rounded-lg border border-slate-100 flex items-center justify-center overflow-hidden p-1">
+                            <canvas class="page-thumbnail-canvas max-w-full max-h-full rounded" data-split-page="${p}"></canvas>
+                        </div>
+                    </div>
+                `);
+
+                if (p < totalPages) {
+                    const isCut = splitPoints.has(p);
+                    chunks.push(`
+                        <button
+                            type="button"
+                            data-cut-after="${p}"
+                            aria-pressed="${isCut ? 'true' : 'false'}"
+                            aria-label="${isCut ? `Remove split point after page ${p}` : `Split after page ${p}`}"
+                            title="${isCut ? `Cut active after page ${p} (click to remove)` : `Click to split after page ${p}`}"
+                            class="split-divider-btn ${isCut ? 'active text-blue-700' : 'text-slate-400 hover:text-blue-600'}"
+                        >
+                            <span class="relative z-10 w-6 h-6 rounded-full border ${isCut ? 'bg-blue-600 border-blue-600 text-white shadow-sm' : 'bg-white border-slate-300'} flex items-center justify-center">
+                                <i data-lucide="scissors" class="w-3 h-3"></i>
+                            </span>
+                        </button>
+                    `);
+                }
+            }
+            visualGrid.innerHTML = chunks.join('');
+            updateSplitPointsSummary();
+            refreshIcons();
+        }
+
+        paintCachedThumbnails();
+    }
+
+    function setVisualSubMode(nextSubMode) {
+        visualSubMode = nextSubMode === 'dividers' ? 'dividers' : 'select';
+        const isSelect = visualSubMode === 'select';
+
+        visualModeSelectBtn.setAttribute('aria-pressed', String(isSelect));
+        visualModeSelectBtn.className = isSelect
+            ? 'px-3 py-1.5 rounded-md font-semibold bg-white text-slate-900 shadow-xs transition-all'
+            : 'px-3 py-1.5 rounded-md font-semibold text-slate-600 hover:text-slate-900 transition-all';
+
+        visualModeDividersBtn.setAttribute('aria-pressed', String(!isSelect));
+        visualModeDividersBtn.className = !isSelect
+            ? 'px-3 py-1.5 rounded-md font-semibold bg-white text-slate-900 shadow-xs transition-all'
+            : 'px-3 py-1.5 rounded-md font-semibold text-slate-600 hover:text-slate-900 transition-all';
+
+        visualSelectToolbar.classList.toggle('hidden', !isSelect);
+        visualOutputFormatBar.classList.toggle('hidden', !isSelect);
+        splitPointsToolbar.classList.toggle('hidden', isSelect);
+        if (visualModeHint) {
+            visualModeHint.textContent = isSelect
+                ? 'Click pages to select or Shift+Click for ranges.'
+                : 'Click scissors dividers between pages to define output PDF segments.';
+        }
+
+        renderVisualGrid();
+    }
+
+    function setActiveTab(mode) {
+        activeMode = mode;
+        tabs.forEach((t) => {
+            const isMatch = t.getAttribute('data-mode') === mode;
+            t.setAttribute('aria-selected', String(isMatch));
+            t.tabIndex = isMatch ? 0 : -1;
+            t.className = isMatch
+                ? 'split-mode-tab flex-1 min-w-[130px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 text-white transition-all flex items-center justify-center gap-2'
+                : 'split-mode-tab flex-1 min-w-[130px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold bg-transparent text-slate-600 hover:bg-slate-100 transition-all flex items-center justify-center gap-2';
+        });
+
+        panels.forEach((p) => {
+            p.classList.toggle('hidden', p.id !== `mode-panel-${mode}`);
+        });
+
+        if (mode === 'every-x') updateEveryXPreview();
+        if (mode === 'ranges') updateRangeFeedback();
+    }
+
+    async function handleFileSelected(files) {
+        hideError();
+        if (!files || files.length === 0) return;
+        const file = files[0];
+
+        destroyActiveResources();
+        renderProgress(10, 'Loading PDF...');
 
         try {
-            originalBuffer = await file.arrayBuffer();
+            const buf = await file.arrayBuffer();
+            sourceBytes = new Uint8Array(buf);
 
-            // Load preview with PDFRender (clones ArrayBuffer safely)
-            const { pdfProxy, numPages } = await PDFRender.loadPreviewDocument(originalBuffer);
-            currentPdfProxy = pdfProxy;
-            totalPages = numPages;
-            docPageCountEl.textContent = numPages;
-
-            // Default: select all pages in visual mode
-            for (let i = 1; i <= numPages; i++) {
-                selectedPages.add(i);
+            let checkDoc;
+            try {
+                checkDoc = await PDFLib.PDFDocument.load(sourceBytes, { ignoreEncryption: false });
+            } catch (err) {
+                const msg = String(err && err.message || '');
+                if (msg.toLowerCase().includes('encrypt')) {
+                    throw new Error(`"${file.name}" is password-protected. Please unlock it first with Unlock PDF.`);
+                }
+                throw new Error(`"${file.name}" could not be parsed as a valid PDF.`);
             }
 
-            // Set placeholder for range input
-            if (rangeInput) {
-                rangeInput.value = numPages > 1 ? `1-${Math.ceil(numPages / 2)}, ${Math.ceil(numPages / 2) + 1}-${numPages}` : '1';
-                validateRangeInput();
-            }
+            currentFile = file;
+            totalPages = checkDoc.getPageCount();
+            selectedPages = new Set([1]);
+            splitPoints = new Set();
+            lastClickedPage = 1;
+            outputPayload = null;
+
+            const loaded = await window.PDFRender.loadPreviewDocument(sourceBytes);
+            pdfProxy = loaded.pdfProxy;
+
+            docNameEl.textContent = file.name;
+            docSizeEl.textContent = formatBytes(file.size);
+            docPageCountEl.textContent = String(totalPages);
 
             dropzoneView.classList.add('hidden');
-            resultView.classList.add('hidden');
             workspaceView.classList.remove('hidden');
+            resultView.classList.add('hidden');
+            renderProgress(null);
 
-            renderThumbnailsGrid();
+            updateRangeFeedback();
+            updateEveryXPreview();
+            setVisualSubMode('select');
         } catch (err) {
-            console.error('Split load error:', err);
-            showError(`Failed to load "${file.name}": ${PDFCore.formatPdfError(err)}`);
-            cleanupCurrentPdf();
-            workspaceView.classList.add('hidden');
-            dropzoneView.classList.remove('hidden');
+            sourceBytes = null;
+            currentFile = null;
+            totalPages = 0;
+            renderProgress(null);
+            showError(err && err.message ? err.message : 'Unable to read PDF file.');
         }
     }
 
-    // Render thumbnail cards into visual grid in async batches
-    async function renderThumbnailsGrid() {
-        if (!currentPdfProxy) return;
+    async function buildSubsetPdfBytes(srcDoc, pageNumbers) {
+        const outDoc = await PDFLib.PDFDocument.create();
+        const indices = pageNumbers.map(p => p - 1);
+        const copied = await outDoc.copyPages(srcDoc, indices);
+        for (const cp of copied) outDoc.addPage(cp);
+        return outDoc.save({ useObjectStreams: true });
+    }
 
-        visualGrid.innerHTML = '';
-        renderAbortCtrl = new AbortController();
-        const signal = renderAbortCtrl.signal;
+    async function executeSplit() {
+        hideError();
+        if (!sourceBytes || totalPages === 0) {
+            showError('Please upload a PDF document first.');
+            return;
+        }
 
-        // Create card placeholders first
-        for (let i = 1; i <= totalPages; i++) {
-            const card = document.createElement('div');
-            card.className = 'page-thumbnail-card bg-white p-2.5 rounded-xl border border-slate-200 shadow-xs flex flex-col items-center justify-between cursor-pointer relative focus:outline-none focus:ring-2 focus:ring-blue-500';
-            card.dataset.page = i;
-            card.setAttribute('role', 'checkbox');
-            card.setAttribute('aria-checked', selectedPages.has(i) ? 'true' : 'false');
-            card.setAttribute('tabindex', '0');
-            card.setAttribute('aria-label', `Select page ${i}`);
+        let groups = [];
+        let combineIntoSingle = false;
 
-            card.innerHTML = `
-                <div class="w-full flex items-center justify-between text-[11px] font-semibold text-slate-500 mb-1.5 px-0.5">
-                    <span>#${i}</span>
-                    <input type="checkbox" tabindex="-1" aria-hidden="true" class="page-checkbox rounded text-blue-600 pointer-events-none" checked>
-                </div>
-                <div class="canvas-wrapper w-full h-[140px] flex items-center justify-center bg-slate-50 rounded-lg overflow-hidden border border-slate-100">
-                    <span class="text-[10px] text-slate-400 loading-indicator animate-pulse">Loading...</span>
-                </div>
-            `;
-
-            // Click & keyboard handling with Shift+Click range support
-            card.addEventListener('click', (e) => {
-                const pageNum = parseInt(card.dataset.page, 10);
-                if (e.shiftKey && lastShiftIndex !== null) {
-                    const start = Math.min(lastShiftIndex, pageNum);
-                    const end = Math.max(lastShiftIndex, pageNum);
-                    const shouldSelect = !selectedPages.has(pageNum);
-                    for (let p = start; p <= end; p++) {
-                        if (shouldSelect) selectedPages.add(p);
-                        else selectedPages.delete(p);
-                    }
+        if (activeMode === 'visual') {
+            if (visualSubMode === 'dividers') {
+                groups = getDividerSegments();
+            } else {
+                const picked = Array.from(selectedPages).sort((a, b) => a - b);
+                if (picked.length === 0) {
+                    showError('Please select at least one page to split or extract.');
+                    return;
+                }
+                const fmt = document.querySelector('input[name="visual-output-format"]:checked')?.value || 'merged';
+                if (fmt === 'merged') {
+                    groups = [picked];
+                    combineIntoSingle = true;
                 } else {
-                    if (selectedPages.has(pageNum)) {
-                        selectedPages.delete(pageNum);
-                    } else {
-                        selectedPages.add(pageNum);
-                    }
-                    lastShiftIndex = pageNum;
-                }
-                lastResultPayload = null;
-                resultView?.classList.add('hidden');
-                updateVisualSelectionUI();
-            });
-
-            card.addEventListener('keydown', (e) => {
-                if (e.key === ' ' || e.key === 'Enter') {
-                    e.preventDefault();
-                    card.click();
-                }
-            });
-
-            visualGrid.appendChild(card);
-        }
-
-        updateVisualSelectionUI();
-
-        // Render canvases progressively in batches
-        await PDFRender.renderThumbnailsBatched(currentPdfProxy, visualGrid, {
-            batchSize: 6,
-            signal,
-            maxWidth: 160,
-            onPageRendered: (pageNum, canvas) => {
-                const card = visualGrid.querySelector(`.page-thumbnail-card[data-page="${pageNum}"]`);
-                if (card) {
-                    const wrapper = card.querySelector('.canvas-wrapper');
-                    if (wrapper) {
-                        canvas.className = 'page-thumbnail-canvas max-h-[140px]';
-                        wrapper.innerHTML = '';
-                        wrapper.appendChild(canvas);
-                    }
+                    groups = picked.map(p => [p]);
                 }
             }
-        });
-
-        if (typeof lucide !== 'undefined') {
-            lucide.createIcons();
-        }
-    }
-
-    // Visual selection button helpers
-    if (visSelectAllBtn) {
-        visSelectAllBtn.addEventListener('click', () => {
-            for (let i = 1; i <= totalPages; i++) selectedPages.add(i);
-            updateVisualSelectionUI();
-        });
-    }
-
-    if (visSelectOddBtn) {
-        visSelectOddBtn.addEventListener('click', () => {
-            selectedPages.clear();
-            for (let i = 1; i <= totalPages; i += 2) selectedPages.add(i);
-            updateVisualSelectionUI();
-        });
-    }
-
-    if (visSelectEvenBtn) {
-        visSelectEvenBtn.addEventListener('click', () => {
-            selectedPages.clear();
-            for (let i = 2; i <= totalPages; i += 2) selectedPages.add(i);
-            updateVisualSelectionUI();
-        });
-    }
-
-    if (visSelectInvertBtn) {
-        visSelectInvertBtn.addEventListener('click', () => {
-            const inverted = new Set();
-            for (let i = 1; i <= totalPages; i++) {
-                if (!selectedPages.has(i)) inverted.add(i);
-            }
-            selectedPages = inverted;
-            updateVisualSelectionUI();
-        });
-    }
-
-    if (visSelectClearBtn) {
-        visSelectClearBtn.addEventListener('click', () => {
-            selectedPages.clear();
-            updateVisualSelectionUI();
-        });
-    }
-
-    // Range input live validator
-    function validateRangeInput() {
-        if (!rangeInput || !rangeFeedback) return { valid: false, groups: [] };
-        const val = rangeInput.value.trim();
-        const parsed = PDFRender.parsePageRanges(val, totalPages);
-
-        if (!parsed.valid) {
-            rangeFeedback.textContent = parsed.error;
-            rangeFeedback.className = 'text-xs text-red-600 mt-1.5 font-medium';
-            return parsed;
-        }
-
-        const groupCount = parsed.groups.length;
-        const pageCount = parsed.flatPages.length;
-        rangeFeedback.textContent = `Valid range: ${groupCount} file(s), ${pageCount} total page(s) extracted.`;
-        rangeFeedback.className = 'text-xs text-emerald-600 mt-1.5 font-medium';
-        return parsed;
-    }
-
-    if (rangeInput) {
-        rangeInput.addEventListener('input', validateRangeInput);
-    }
-
-    // Dropzone setup
-    PDFCore.initDropzone({
-        dropzoneEl,
-        inputEl: fileInput,
-        multiple: false,
-        onFilesAdded: (files) => {
-            if (files.length > 0) handleFileLoaded(files[0]);
-        },
-        onError: (errs) => showError(errs.join(' '))
-    });
-
-    if (changeFileBtn) {
-        changeFileBtn.addEventListener('click', () => {
-            fileInput.value = '';
-            fileInput.click();
-        });
-    }
-
-    // Split Execution Engine
-    if (splitActionBtn) {
-        splitActionBtn.addEventListener('click', async () => {
-            clearError();
-            if (resultView) resultView.classList.add('hidden');
-            if (!originalBuffer || totalPages === 0) {
-                showError('Please upload a valid PDF document first.');
+        } else if (activeMode === 'ranges') {
+            const parsed = parsePageRanges(rangeInput.value, totalPages);
+            if (parsed.error) {
+                showError(parsed.error);
                 return;
             }
+            const fmt = document.querySelector('input[name="range-output-format"]:checked')?.value || 'zip';
+            if (fmt === 'merged') {
+                groups = [parsed.flatUnique];
+                combineIntoSingle = true;
+            } else {
+                groups = parsed.groups;
+            }
+        } else if (activeMode === 'every-x') {
+            const { chunkSize, segments } = getEveryXSegments();
+            if (chunkSize < 1 || segments.length === 0) {
+                showError('Enter a valid positive integer for Pages Per Output File.');
+                return;
+            }
+            groups = segments;
+        } else {
+            groups = Array.from({ length: totalPages }, (_, i) => [i + 1]);
+        }
 
-            try {
-                splitActionBtn.disabled = true;
-                splitActionBtn.classList.add('opacity-75', 'cursor-not-allowed');
-                progress.start('Preparing document for extraction...');
+        splitActionBtn.disabled = true;
+        resultView.classList.add('hidden');
+        renderProgress(10, 'Preparing split output...');
 
-                const sourceDoc = await PDFLib.PDFDocument.load(originalBuffer);
-                const baseDocName = PDFCore.sanitizeFilename(currentFile?.name || 'document', 'pdf').replace(/\.pdf$/i, '') || 'document';
-                const padWidth = Math.max(2, String(totalPages).length);
+        try {
+            const srcDoc = await PDFLib.PDFDocument.load(sourceBytes);
+            const baseName = (currentFile ? currentFile.name : 'document.pdf').replace(/\.pdf$/i, '') || 'document';
 
-                // ==========================================
-                // 1. VISUAL SELECTION MODE
-                // ==========================================
-                if (activeMode === 'visual') {
-                    const sortedPages = Array.from(selectedPages).sort((a, b) => a - b);
-                    if (sortedPages.length === 0) {
-                        throw new Error('Please select at least one page to extract.');
-                    }
-
-                    const format = document.querySelector('input[name="visual-output-format"]:checked')?.value || 'merged';
-
-                    if (format === 'merged') {
-                        progress.update(25, 'Combining selected pages...');
-                        const targetDoc = await PDFLib.PDFDocument.create();
-                        const zeroIndices = sortedPages.map(p => p - 1);
-                        const copied = await targetDoc.copyPages(sourceDoc, zeroIndices);
-                        copied.forEach(p => targetDoc.addPage(p));
-
-                        progress.update(80, 'Generating PDF...');
-                        const pdfBytes = await targetDoc.save();
-
-                        lastResultPayload = {
-                            type: 'pdf',
-                            data: pdfBytes,
-                            filename: `${baseDocName}-selected.pdf`
-                        };
-
-                        resultSummary.textContent = `Extracted ${sortedPages.length} pages into 1 single PDF (${PDFCore.formatBytes(pdfBytes.length)}).`;
-                    } else {
-                        // ZIP of separate 1-page PDFs
-                        progress.update(20, 'Extracting individual pages...');
-                        const zipEntries = [];
-                        for (let i = 0; i < sortedPages.length; i++) {
-                            const pNum = sortedPages[i];
-                            const singleDoc = await PDFLib.PDFDocument.create();
-                            const [cp] = await singleDoc.copyPages(sourceDoc, [pNum - 1]);
-                            singleDoc.addPage(cp);
-                            const b = await singleDoc.save();
-                            const pad = String(pNum).padStart(padWidth, '0');
-                            zipEntries.push({
-                                name: `${baseDocName}-page-${pad}.pdf`,
-                                bytes: b
-                            });
-                            progress.update(20 + Math.round((i / sortedPages.length) * 60));
-                            if (i % 10 === 9) await new Promise((r) => setTimeout(r, 0));
-                        }
-
-                        progress.update(85, 'Packaging ZIP archive...');
-                        const zip = new JSZip();
-                        zipEntries.forEach(e => zip.file(e.name, e.bytes, { binary: true }));
-                        const zipBlob = await zip.generateAsync({ type: 'blob' });
-
-                        lastResultPayload = {
-                            type: 'zip',
-                            data: zipBlob,
-                            filename: `${baseDocName}-pages.zip`
-                        };
-
-                        resultSummary.textContent = `Created ZIP archive with ${sortedPages.length} separate PDF files (${PDFCore.formatBytes(zipBlob.size)}).`;
+            if (groups.length === 1 || combineIntoSingle) {
+                const targetPages = groups[0];
+                renderProgress(55, 'Building output PDF...');
+                const bytes = await buildSubsetPdfBytes(srcDoc, targetPages);
+                outputPayload = bytes;
+                outputFilename = `${baseName}-split.pdf`;
+                outputMime = 'application/pdf';
+                if (downloadBtnLabel) downloadBtnLabel.textContent = 'Download Split PDF';
+                resultSummary.textContent = `Extracted ${targetPages.length} page${targetPages.length === 1 ? '' : 's'} into 1 PDF (${formatBytes(bytes.byteLength)}).`;
+            } else {
+                const zip = new JSZip();
+                for (let i = 0; i < groups.length; i++) {
+                    const seg = groups[i];
+                    const partBytes = await buildSubsetPdfBytes(srcDoc, seg);
+                    const label = seg.length === 1
+                        ? `page-${seg[0]}`
+                        : `pages-${seg[0]}-to-${seg[seg.length - 1]}`;
+                    zip.file(`${baseName}-part-${String(i + 1).padStart(2, '0')}-${label}.pdf`, partBytes);
+                    if (i === groups.length - 1 || i % 3 === 0) {
+                        renderProgress(15 + Math.round(((i + 1) / groups.length) * 65), `Creating PDF ${i + 1} of ${groups.length}...`);
                     }
                 }
+                renderProgress(88, 'Compressing ZIP archive...');
+                const zipBlob = await zip.generateAsync({ type: 'blob' });
+                outputPayload = zipBlob;
+                outputFilename = `${baseName}-split.zip`;
+                outputMime = 'application/zip';
+                if (downloadBtnLabel) downloadBtnLabel.textContent = 'Download ZIP Archive';
+                resultSummary.textContent = `Created ${groups.length} PDF files bundled in ZIP (${formatBytes(zipBlob.size)}).`;
+            }
 
-                // ==========================================
-                // 2. CUSTOM RANGES MODE
-                // ==========================================
-                else if (activeMode === 'ranges') {
-                    const parsed = validateRangeInput();
-                    if (!parsed.valid || parsed.groups.length === 0) {
-                        throw new Error(parsed.error || 'Please enter valid page ranges.');
-                    }
+            renderProgress(100, 'Complete!');
+            resultView.classList.remove('hidden');
+            window.PDFCore.downloadBlob(outputPayload, outputFilename, outputMime);
+        } catch (err) {
+            renderProgress(null);
+            showError(err && err.message ? err.message : 'An unexpected error occurred while splitting the PDF.');
+        } finally {
+            splitActionBtn.disabled = false;
+        }
+    }
 
-                    const format = document.querySelector('input[name="range-output-format"]:checked')?.value || 'zip';
+    function resetTool() {
+        hideError();
+        renderProgress(null);
+        destroyActiveResources();
+        currentFile = null;
+        sourceBytes = null;
+        totalPages = 0;
+        selectedPages.clear();
+        splitPoints.clear();
+        outputPayload = null;
+        if (rangeInput) rangeInput.value = '';
+        workspaceView.classList.add('hidden');
+        resultView.classList.add('hidden');
+        dropzoneView.classList.remove('hidden');
+        visualGrid.innerHTML = '';
+        setActiveTab('visual');
+    }
 
-                    if (format === 'merged') {
-                        progress.update(25, 'Extracting and merging ranges...');
-                        const targetDoc = await PDFLib.PDFDocument.create();
-                        const zeroIndices = parsed.flatPages.map(p => p - 1);
-                        const copied = await targetDoc.copyPages(sourceDoc, zeroIndices);
-                        copied.forEach(p => targetDoc.addPage(p));
+    // Dropzone wiring
+    window.PDFCore.initDropzone({
+        dropzoneEl: splitDropzone,
+        inputEl: splitFileInput,
+        accept: '.pdf,application/pdf',
+        multiple: false,
+        acceptExtensions: ['pdf'],
+        acceptMimeTypes: ['application/pdf'],
+        onFilesAdded: handleFileSelected,
+        onError: (errs) => showError(errs.join(' ')),
+    });
 
-                        progress.update(85, 'Saving combined PDF...');
-                        const pdfBytes = await targetDoc.save();
-
-                        lastResultPayload = {
-                            type: 'pdf',
-                            data: pdfBytes,
-                            filename: `${baseDocName}-ranges.pdf`
-                        };
-
-                        resultSummary.textContent = `Combined ${parsed.groups.length} range(s) into 1 document (${PDFCore.formatBytes(pdfBytes.length)}).`;
-                    } else {
-                        // ZIP of separate range PDFs with duplicate name disambiguation
-                        progress.update(20, 'Extracting range documents...');
-                        const zipEntries = [];
-                        const usedNames = new Set();
-                        for (let g = 0; g < parsed.groups.length; g++) {
-                            const groupPages = parsed.groups[g];
-                            const rangeDoc = await PDFLib.PDFDocument.create();
-                            const zeroIndices = groupPages.map(p => p - 1);
-                            const copied = await rangeDoc.copyPages(sourceDoc, zeroIndices);
-                            copied.forEach(p => rangeDoc.addPage(p));
-                            const b = await rangeDoc.save();
-
-                            const rangeLabel = groupPages.length > 1
-                                ? `${groupPages[0]}-${groupPages[groupPages.length - 1]}`
-                                : `${groupPages[0]}`;
-
-                            let entryName = `${baseDocName}-range-${rangeLabel}.pdf`;
-                            let dupSuffix = 2;
-                            while (usedNames.has(entryName)) {
-                                entryName = `${baseDocName}-range-${rangeLabel}-part${dupSuffix++}.pdf`;
-                            }
-                            usedNames.add(entryName);
-
-                            zipEntries.push({
-                                name: entryName,
-                                bytes: b
-                            });
-                            progress.update(20 + Math.round((g / parsed.groups.length) * 60));
-                            if (g % 10 === 9) await new Promise((r) => setTimeout(r, 0));
-                        }
-
-                        progress.update(85, 'Packaging ZIP...');
-                        const zip = new JSZip();
-                        zipEntries.forEach(e => zip.file(e.name, e.bytes, { binary: true }));
-                        const zipBlob = await zip.generateAsync({ type: 'blob' });
-
-                        lastResultPayload = {
-                            type: 'zip',
-                            data: zipBlob,
-                            filename: `${baseDocName}-ranges.zip`
-                        };
-
-                        resultSummary.textContent = `Extracted ${parsed.groups.length} separate range PDF(s) into ZIP (${PDFCore.formatBytes(zipBlob.size)}).`;
-                    }
-                }
-
-                // ==========================================
-                // 3. SPLIT EVERY PAGE MODE
-                // ==========================================
-                else if (activeMode === 'all') {
-                    progress.update(15, `Splitting all ${totalPages} pages...`);
-                    const zipEntries = [];
-
-                    for (let p = 1; p <= totalPages; p++) {
-                        const singleDoc = await PDFLib.PDFDocument.create();
-                        const [copied] = await singleDoc.copyPages(sourceDoc, [p - 1]);
-                        singleDoc.addPage(copied);
-                        const b = await singleDoc.save();
-
-                        const pad = String(p).padStart(padWidth, '0');
-                        zipEntries.push({
-                            name: `${baseDocName}-page-${pad}.pdf`,
-                            bytes: b
-                        });
-                        progress.update(15 + Math.round((p / totalPages) * 65));
-                        if (p % 10 === 0) await new Promise((r) => setTimeout(r, 0));
-                    }
-
-                    progress.update(85, 'Compressing into ZIP archive...');
-                    const zip = new JSZip();
-                    zipEntries.forEach(e => zip.file(e.name, e.bytes, { binary: true }));
-                    const zipBlob = await zip.generateAsync({ type: 'blob' });
-
-                    lastResultPayload = {
-                        type: 'zip',
-                        data: zipBlob,
-                        filename: `${baseDocName}-all-pages.zip`
-                    };
-
-                    resultSummary.textContent = `Successfully split all ${totalPages} pages into a single ZIP archive (${PDFCore.formatBytes(zipBlob.size)}).`;
-                }
-
-                progress.complete('Split complete!');
-
-                // Update download button label
-                if (downloadBtnLabel) {
-                    downloadBtnLabel.textContent = lastResultPayload.type === 'zip'
-                        ? 'Download ZIP Archive'
-                        : 'Download Split PDF';
-                }
-
-                if (resultView) {
-                    resultView.classList.remove('hidden');
-                    resultView.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                }
-            } catch (err) {
-                console.error('Split execution error:', err);
-                showError(PDFCore.formatPdfError(err) || 'An error occurred while splitting the PDF.');
-                progress.reset();
-            } finally {
-                splitActionBtn.disabled = false;
-                splitActionBtn.classList.remove('opacity-75', 'cursor-not-allowed');
+    // Tab clicks & keyboard navigation
+    tabs.forEach((tab, idx) => {
+        tab.addEventListener('click', () => setActiveTab(tab.getAttribute('data-mode')));
+        tab.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                e.preventDefault();
+                const dir = e.key === 'ArrowRight' ? 1 : -1;
+                const next = tabs[(idx + dir + tabs.length) % tabs.length];
+                setActiveTab(next.getAttribute('data-mode'));
+                next.focus();
             }
         });
-    }
+    });
 
-    // Download result
-    if (downloadBtn) {
-        downloadBtn.addEventListener('click', () => {
-            if (!lastResultPayload) return;
-            const mime = lastResultPayload.type === 'zip' ? 'application/zip' : 'application/pdf';
-            PDFCore.downloadBlob(lastResultPayload.data, lastResultPayload.filename, mime);
+    if (visualModeSelectBtn) visualModeSelectBtn.addEventListener('click', () => setVisualSubMode('select'));
+    if (visualModeDividersBtn) visualModeDividersBtn.addEventListener('click', () => setVisualSubMode('dividers'));
+    if (splitPointsResetBtn) {
+        splitPointsResetBtn.addEventListener('click', () => {
+            splitPoints.clear();
+            renderVisualGrid();
         });
     }
 
-    // Reset workflow
-    if (resetBtn) {
-        resetBtn.addEventListener('click', () => {
-            cleanupCurrentPdf();
-            currentFile = null;
-            originalBuffer = null;
-            totalPages = 0;
-            if (fileInput) fileInput.value = '';
-            if (rangeInput) rangeInput.value = '';
-            if (rangeFeedback) rangeFeedback.textContent = '';
-            progress.reset();
-            resultView?.classList.add('hidden');
-            workspaceView.classList.add('hidden');
-            dropzoneView.classList.remove('hidden');
-            clearError();
+    visualGrid.addEventListener('click', (e) => {
+        const dividerBtn = e.target.closest('button[data-cut-after]');
+        if (dividerBtn) {
+            const cutAfter = parseInt(dividerBtn.getAttribute('data-cut-after'), 10);
+            if (splitPoints.has(cutAfter)) {
+                splitPoints.delete(cutAfter);
+            } else {
+                splitPoints.add(cutAfter);
+            }
+            renderVisualGrid();
+            return;
+        }
+
+        const card = e.target.closest('button[data-page-card]');
+        if (!card) return;
+        const pageNum = parseInt(card.getAttribute('data-page-card'), 10);
+
+        if (e.shiftKey && lastClickedPage !== null) {
+            const start = Math.min(lastClickedPage, pageNum);
+            const end = Math.max(lastClickedPage, pageNum);
+            for (let p = start; p <= end; p++) selectedPages.add(p);
+        } else if (selectedPages.has(pageNum)) {
+            selectedPages.delete(pageNum);
+        } else {
+            selectedPages.add(pageNum);
+        }
+        lastClickedPage = pageNum;
+        renderVisualGrid();
+    });
+
+    if (visSelectAll) {
+        visSelectAll.addEventListener('click', () => {
+            for (let p = 1; p <= totalPages; p++) selectedPages.add(p);
+            renderVisualGrid();
+        });
+    }
+    if (visSelectOdd) {
+        visSelectOdd.addEventListener('click', () => {
+            selectedPages.clear();
+            for (let p = 1; p <= totalPages; p += 2) selectedPages.add(p);
+            renderVisualGrid();
+        });
+    }
+    if (visSelectEven) {
+        visSelectEven.addEventListener('click', () => {
+            selectedPages.clear();
+            for (let p = 2; p <= totalPages; p += 2) selectedPages.add(p);
+            renderVisualGrid();
+        });
+    }
+    if (visSelectInvert) {
+        visSelectInvert.addEventListener('click', () => {
+            for (let p = 1; p <= totalPages; p++) {
+                if (selectedPages.has(p)) selectedPages.delete(p);
+                else selectedPages.add(p);
+            }
+            renderVisualGrid();
+        });
+    }
+    if (visSelectClear) {
+        visSelectClear.addEventListener('click', () => {
+            selectedPages.clear();
+            renderVisualGrid();
         });
     }
 
-})();
+    if (rangeInput) rangeInput.addEventListener('input', updateRangeFeedback);
+    if (everyXInput) everyXInput.addEventListener('input', updateEveryXPreview);
+    everyXPresetBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const val = btn.getAttribute('data-every-x-preset');
+            if (everyXInput && val) {
+                everyXInput.value = val;
+                updateEveryXPreview();
+            }
+        });
+    });
+
+    if (splitActionBtn) splitActionBtn.addEventListener('click', executeSplit);
+    if (downloadSplitBtn) {
+        downloadSplitBtn.addEventListener('click', () => {
+            if (outputPayload) window.PDFCore.downloadBlob(outputPayload, outputFilename, outputMime);
+        });
+    }
+    if (changeFileBtn) changeFileBtn.addEventListener('click', resetTool);
+    if (splitResetBtn) splitResetBtn.addEventListener('click', resetTool);
+    if (errorDismissBtn) errorDismissBtn.addEventListener('click', hideError);
+
+    window.addEventListener('pagehide', destroyActiveResources);
+});

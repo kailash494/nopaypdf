@@ -116,6 +116,11 @@ require_once __DIR__ . '/../includes/header.php';
                 </button>
                 <input type="file" id="add-more-pdf-input" class="hidden" multiple accept=".pdf,application/pdf">
 
+                <button type="button" id="insert-blank-btn" class="px-3 py-2 rounded-lg bg-white border border-slate-200 hover:bg-blue-50 hover:text-blue-700 text-slate-700 text-xs font-medium flex items-center gap-1 transition-colors" title="Insert a blank page">
+                    <i data-lucide="file-plus" class="w-3.5 h-3.5"></i>
+                    <span>Insert Blank</span>
+                </button>
+
                 <button type="button" id="rotate-all-left-btn" class="px-3 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium flex items-center gap-1 transition-colors" title="Rotate all pages counter-clockwise (-90°)">
                     <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
                     <span>Rotate All -90°</span>
@@ -131,6 +136,12 @@ require_once __DIR__ . '/../includes/header.php';
                     <span>Reverse</span>
                 </button>
 
+                <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-bold" role="group" aria-label="Thumbnail size">
+                    <button type="button" id="org-zoom-sm" data-org-zoom="sm" aria-pressed="false" class="px-2 py-1 rounded-md text-slate-600 hover:text-slate-900">S</button>
+                    <button type="button" id="org-zoom-md" data-org-zoom="md" aria-pressed="true" class="px-2 py-1 rounded-md bg-white text-slate-900 shadow-2xs">M</button>
+                    <button type="button" id="org-zoom-lg" data-org-zoom="lg" aria-pressed="false" class="px-2 py-1 rounded-md text-slate-600 hover:text-slate-900">L</button>
+                </div>
+
                 <button type="button" id="undo-btn" disabled class="px-3 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium flex items-center gap-1 transition-colors disabled:opacity-40 disabled:pointer-events-none" title="Undo last action">
                     <i data-lucide="undo-2" class="w-3.5 h-3.5"></i>
                     <span>Undo</span>
@@ -142,9 +153,50 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         </div>
 
+        <!-- Selection & Bulk Actions Toolbar -->
+        <div class="bg-white p-3.5 sm:px-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col xl:flex-row items-start xl:items-center justify-between gap-3 text-xs">
+            <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="font-semibold text-slate-700 mr-1">Select:</span>
+                <button type="button" id="org-select-all" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium text-slate-700">All</button>
+                <button type="button" id="org-select-odd" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium text-slate-700">Odd</button>
+                <button type="button" id="org-select-even" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium text-slate-700">Even</button>
+                <button type="button" id="org-select-invert" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium text-slate-700">Invert</button>
+                <button type="button" id="org-select-clear" class="px-2.5 py-1.5 rounded-lg text-slate-500 hover:text-slate-800">Clear</button>
+                <span class="ml-1 text-slate-500">(<span id="org-selected-count" class="font-bold text-blue-600">0</span> selected · Shift+Click for range)</span>
+            </div>
+
+            <div class="flex items-center gap-1.5 flex-wrap">
+                <button type="button" id="org-bulk-rotate-left" disabled class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium disabled:opacity-40 disabled:pointer-events-none">Rotate -90°</button>
+                <button type="button" id="org-bulk-rotate-right" disabled class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium disabled:opacity-40 disabled:pointer-events-none">Rotate +90°</button>
+                <button type="button" id="org-bulk-rotate-180" disabled class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium disabled:opacity-40 disabled:pointer-events-none">Rotate 180°</button>
+                <button type="button" id="org-bulk-duplicate" disabled class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 font-medium disabled:opacity-40 disabled:pointer-events-none">Duplicate</button>
+                <button type="button" id="org-bulk-delete" disabled class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-red-50 hover:text-red-700 text-slate-700 font-medium disabled:opacity-40 disabled:pointer-events-none">Delete</button>
+                <button type="button" id="org-extract-selected-btn" disabled class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold disabled:opacity-40 disabled:pointer-events-none transition-colors">Extract Selected</button>
+            </div>
+        </div>
+
         <!-- Interactive Pages Grid -->
-        <div id="pages-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4 p-2 bg-slate-100/60 rounded-2xl border border-slate-200 min-h-[220px]">
+        <div id="pages-grid" class="grid organize-grid-md gap-3 sm:gap-4 p-3 bg-slate-100/60 rounded-2xl border border-slate-200 min-h-[220px]">
             <!-- Injected dynamically by JS -->
+        </div>
+
+        <!-- High-Resolution Page Magnifier Modal -->
+        <div id="organize-magnifier-modal" role="dialog" aria-modal="true" aria-labelledby="magnifier-title" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden border border-slate-200">
+                <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-3">
+                    <h3 id="magnifier-title" class="text-sm font-bold text-slate-900 truncate">Page Preview</h3>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" id="magnifier-prev-btn" aria-label="Previous page" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Prev</button>
+                        <button type="button" id="magnifier-next-btn" aria-label="Next page" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Next</button>
+                        <button type="button" id="magnifier-close-btn" aria-label="Close preview" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900">
+                            <i data-lucide="x" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="flex-1 overflow-auto bg-slate-100 p-4 flex items-center justify-center">
+                    <canvas id="magnifier-canvas" class="max-w-full h-auto rounded-lg shadow-lg bg-white"></canvas>
+                </div>
+            </div>
         </div>
 
         <!-- Export Configuration & Save Trigger -->

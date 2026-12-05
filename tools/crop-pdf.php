@@ -231,6 +231,9 @@ require_once __DIR__ . '/../includes/header.php';
                                 <button type="button" class="preset-btn px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 hover:border-blue-500 hover:text-blue-600 text-xs font-medium transition-colors cursor-pointer" data-preset="center-80">
                                     Center 80%
                                 </button>
+                                <button type="button" id="auto-crop-btn" class="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 hover:bg-blue-100 text-xs font-semibold transition-colors cursor-pointer">
+                                    Auto-Crop White Margins
+                                </button>
                             </div>
                         </div>
 
@@ -255,6 +258,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 <option value="odd">Odd Pages Only</option>
                                 <option value="even">Even Pages Only</option>
                                 <option value="custom">Custom Page Range</option>
+                                <option value="per-page">Crop Pages Individually</option>
                             </select>
 
                             <input
@@ -264,6 +268,18 @@ require_once __DIR__ . '/../includes/header.php';
                                 placeholder="e.g. 1-3, 5"
                                 class="hidden w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 focus:ring-2 focus:ring-blue-500"
                             >
+
+                            <div id="per-page-crop-controls" class="hidden flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+                                <div class="flex items-center gap-1.5">
+                                    <button type="button" id="copy-crop-to-all-btn" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition-colors">
+                                        Copy Current to All
+                                    </button>
+                                    <button type="button" id="reset-current-page-crop-btn" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-red-50 hover:text-red-700 text-slate-600 font-medium transition-colors">
+                                        Reset Page
+                                    </button>
+                                </div>
+                                <span id="per-page-custom-count" class="text-slate-500 font-medium">0 custom</span>
+                            </div>
                         </div>
 
                         <!-- Apply Button -->
@@ -282,12 +298,17 @@ require_once __DIR__ . '/../includes/header.php';
                 <!-- Visual Crop Canvas Stage (7 cols) -->
                 <div class="lg:col-span-7 space-y-4">
                     <div class="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs space-y-3">
-                        <div class="flex items-center justify-between">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
                                 <i data-lucide="eye" class="w-4 h-4 text-blue-600"></i>
                                 <span>Visual Crop Box</span>
                             </h3>
-                            <span class="text-[11px] text-slate-400">Drag handles or box interior</span>
+                            <div class="flex items-center gap-2">
+                                <button type="button" id="blend-all-pages-toggle" aria-pressed="false" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-300 text-slate-700 text-[11px] font-semibold transition-colors cursor-pointer">
+                                    Preview All Pages Blended
+                                </button>
+                                <span class="text-[11px] text-slate-400">Drag handles or box interior</span>
+                            </div>
                         </div>
 
                         <!-- Crop Stage with Overlay -->

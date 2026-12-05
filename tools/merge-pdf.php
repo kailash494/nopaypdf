@@ -89,14 +89,14 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="w-16 h-16 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-4">
                 <i data-lucide="files" class="w-8 h-8"></i>
             </div>
-            <h2 class="text-xl sm:text-2xl font-bold text-slate-900">Choose PDF Files to Merge</h2>
+            <h2 class="text-xl sm:text-2xl font-bold text-slate-900">Choose PDF or Image Files to Merge</h2>
             <p class="text-xs sm:text-sm text-slate-500 mt-2 max-w-md">
-                Drag and drop your PDF documents here, or click to browse from your device. Select two or more files.
+                Drag and drop PDF documents and images (JPG, PNG, WebP, GIF, BMP, AVIF) here, or click to browse from your device.
             </p>
             <button type="button" class="mt-6 px-6 py-3 rounded-xl bg-blue-600 text-white font-semibold text-sm hover:bg-blue-700 shadow-sm transition-colors pointer-events-none">
-                Select PDF Files
+                Select PDF or Image Files
             </button>
-            <input type="file" id="merge-file-input" class="hidden" multiple accept=".pdf,application/pdf">
+            <input type="file" id="merge-file-input" class="hidden" multiple accept=".pdf,application/pdf,.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif,image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif">
         </div>
     </div>
 
@@ -109,18 +109,27 @@ require_once __DIR__ . '/../includes/header.php';
                     <i data-lucide="layers" class="w-5 h-5"></i>
                 </div>
                 <div>
-                    <h2 class="text-base font-bold text-slate-900">PDF Queue (<span id="queue-count">0</span> files)</h2>
-                    <p class="text-xs text-slate-500">Drag items to rearrange the merge order.</p>
+                    <h2 class="text-base font-bold text-slate-900">Merge Queue (<span id="queue-count">0</span> files, <span id="queue-total-pages">0</span> pages)</h2>
+                    <p class="text-xs text-slate-500">Switch between Files and Pages view, or drop more PDFs/images anywhere here.</p>
                 </div>
             </div>
 
             <!-- Toolbar Action Buttons -->
             <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-end">
+                <div role="tablist" aria-label="Merge view mode" class="inline-flex rounded-lg bg-slate-100 p-1">
+                    <button type="button" id="merge-view-tab-files" role="tab" aria-selected="true" aria-controls="file-queue-list" tabindex="0" class="px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-xs transition-all">
+                        Files
+                    </button>
+                    <button type="button" id="merge-view-tab-pages" role="tab" aria-selected="false" aria-controls="merge-pages-panel" tabindex="-1" class="px-3 py-1.5 rounded-md text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all">
+                        Pages
+                    </button>
+                </div>
+
                 <button type="button" id="add-more-btn" class="px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors">
                     <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                    <span>Add More PDFs</span>
+                    <span>Add More Files</span>
                 </button>
-                <input type="file" id="add-more-input" class="hidden" multiple accept=".pdf,application/pdf">
+                <input type="file" id="add-more-input" class="hidden" multiple accept=".pdf,application/pdf,.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif,image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif">
 
                 <button type="button" id="sort-az-btn" class="px-3 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium flex items-center gap-1 transition-colors" title="Sort Alphabetically">
                     <i data-lucide="arrow-down-a-z" class="w-3.5 h-3.5"></i>
@@ -138,13 +147,86 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         </div>
 
-        <!-- Reorderable File List -->
-        <div id="file-queue-list" class="space-y-2.5">
+        <!-- Reorderable File List (Files View) -->
+        <div id="file-queue-list" role="tabpanel" aria-labelledby="merge-view-tab-files" class="space-y-2.5">
             <!-- Dynamic Queue Item Cards Injected by JS -->
+        </div>
+
+        <!-- Individual Page Arrangement Panel (Pages View) -->
+        <div id="merge-pages-panel" role="tabpanel" aria-labelledby="merge-view-tab-pages" class="hidden space-y-4">
+            <div class="bg-blue-50/70 border border-blue-200/80 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-blue-900">
+                <span>Drag individual pages to reorder across documents, or rotate, duplicate, and remove single pages before merging.</span>
+                <button type="button" id="merge-reset-pages-btn" class="px-3 py-1.5 rounded-lg bg-white border border-blue-200 hover:bg-blue-50 text-blue-700 font-semibold self-start sm:self-auto transition-colors">
+                    Reset Page Order
+                </button>
+            </div>
+            <div id="merge-pages-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                <!-- Dynamic Page Tiles Injected by JS -->
+            </div>
         </div>
 
         <!-- Merge Settings & Primary Action -->
         <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+            <!-- Collapsible More Options Header -->
+            <div class="flex items-center justify-between pb-1">
+                <button type="button" id="merge-more-options-toggle" aria-expanded="false" aria-controls="merge-more-options-panel" class="inline-flex items-center gap-2 text-xs font-bold text-slate-700 hover:text-blue-700 uppercase tracking-wider transition-colors">
+                    <i data-lucide="sliders-horizontal" class="w-4 h-4 text-blue-600"></i>
+                    <span>More Options</span>
+                    <span id="merge-options-badge" class="hidden px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold normal-case tracking-normal">Active</span>
+                    <i data-lucide="chevron-down" id="merge-more-options-chevron" class="w-4 h-4 transition-transform"></i>
+                </button>
+                <span class="text-xs text-slate-500">Normalization, Bookmarks, Forms &amp; Double-Sided</span>
+            </div>
+
+            <!-- Collapsible More Options Drawer -->
+            <div id="merge-more-options-panel" class="hidden pt-4 border-t border-slate-100 space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="merge-normalize-size" class="block text-xs font-semibold text-slate-700 mb-1.5">
+                            Page Size Normalization
+                        </label>
+                        <select id="merge-normalize-size" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="none">Keep Original Page Sizes</option>
+                            <option value="first">Match First Page Size</option>
+                            <option value="a4">Normalize All to A4</option>
+                            <option value="letter">Normalize All to US Letter</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="merge-bookmarks-mode" class="block text-xs font-semibold text-slate-700 mb-1.5">
+                            Bookmarks / Outlines
+                        </label>
+                        <select id="merge-bookmarks-mode" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="keep">Keep Existing Bookmarks</option>
+                            <option value="per-file">Create One Bookmark per File</option>
+                            <option value="discard">Discard Bookmarks</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                    <label for="merge-double-sided" class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:border-blue-300 cursor-pointer transition-colors">
+                        <input type="checkbox" id="merge-double-sided" class="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                        <span class="text-xs">
+                            <strong class="block font-semibold text-slate-800">Double-Sided Printing</strong>
+                            <span class="text-slate-500">Pad odd-page files with a blank page</span>
+                        </span>
+                    </label>
+                    <label for="merge-flatten-forms" class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:border-blue-300 cursor-pointer transition-colors">
+                        <input type="checkbox" id="merge-flatten-forms" class="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                        <span class="text-xs">
+                            <strong class="block font-semibold text-slate-800">Flatten Form Fields</strong>
+                            <span class="text-slate-500">Lock fillable inputs before merging</span>
+                        </span>
+                    </label>
+                    <label for="merge-footer-filename" class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:border-blue-300 cursor-pointer transition-colors">
+                        <input type="checkbox" id="merge-footer-filename" class="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                        <span class="text-xs">
+                            <strong class="block font-semibold text-slate-800">Filename Footer Stamp</strong>
+                            <span class="text-slate-500">Print source filename on bottom margin</span>
+                        </span>
+                    </label>
+                </div>
+            </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
                 <div class="sm:col-span-2">
                     <label for="output-filename" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
@@ -216,6 +298,8 @@ require_once __DIR__ . '/../includes/header.php';
 <?php
 $extraScripts = [
     'https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
+    '/assets/js/pdf-render.js?v=' . APP_VERSION,
     '/assets/js/tools/merge-pdf.js?v=' . APP_VERSION,
 ];
 require_once __DIR__ . '/../includes/footer.php';

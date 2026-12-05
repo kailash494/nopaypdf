@@ -130,3 +130,54 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .crop-handle {
     touch-action: none;
 }
+
+/* Batch 2: Split Points cut dividers & Organize density grid */
+.split-divider-btn {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    min-height: 165px;
+    flex-shrink: 0;
+    cursor: pointer;
+    border-radius: 0.5rem;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.split-divider-btn::before {
+    content: '';
+    position: absolute;
+    top: 10px;
+    bottom: 10px;
+    left: 50%;
+    width: 0;
+    border-left: 2px dashed #cbd5e1;
+    transition: border-color 0.15s ease;
+}
+
+.split-divider-btn:hover::before,
+.split-divider-btn.active::before {
+    border-left-color: #2563eb;
+    border-left-style: solid;
+}
+
+.split-divider-btn.active {
+    background-color: #eff6ff;
+}
+
+.organize-grid-sm {
+    grid-template-columns: repeat(auto-fill, minmax(125px, 1fr));
+}
+
+.organize-grid-md {
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+}
+
+.organize-grid-lg {
+    grid-template-columns: repeat(auto-fill, minmax(228px, 1fr));
+}
+
+.organize-grid-lg .page-thumbnail-canvas {
+    max-height: 300px;
+}

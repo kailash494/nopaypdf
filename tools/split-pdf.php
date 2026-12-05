@@ -124,33 +124,60 @@ require_once __DIR__ . '/../includes/header.php';
 
         <!-- Mode Selection Tabs -->
         <div role="tablist" aria-label="Split modes" class="bg-white rounded-2xl border border-slate-200 p-2 shadow-xs flex flex-wrap gap-1">
-            <button type="button" id="split-tab-visual" role="tab" aria-selected="true" aria-controls="mode-panel-visual" data-mode="visual" class="split-mode-tab flex-1 min-w-[140px] py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 text-white transition-all flex items-center justify-center gap-2">
+            <button type="button" id="split-tab-visual" role="tab" aria-selected="true" aria-controls="mode-panel-visual" data-mode="visual" tabindex="0" class="split-mode-tab flex-1 min-w-[130px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 text-white transition-all flex items-center justify-center gap-2">
                 <i data-lucide="layout-grid" class="w-4 h-4"></i>
-                <span>Visual Selection</span>
+                <span>Visual &amp; Split Points</span>
             </button>
-            <button type="button" id="split-tab-ranges" role="tab" aria-selected="false" aria-controls="mode-panel-ranges" data-mode="ranges" class="split-mode-tab flex-1 min-w-[140px] py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold bg-transparent text-slate-600 hover:bg-slate-100 transition-all flex items-center justify-center gap-2">
+            <button type="button" id="split-tab-ranges" role="tab" aria-selected="false" aria-controls="mode-panel-ranges" data-mode="ranges" tabindex="-1" class="split-mode-tab flex-1 min-w-[130px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold bg-transparent text-slate-600 hover:bg-slate-100 transition-all flex items-center justify-center gap-2">
                 <i data-lucide="hash" class="w-4 h-4"></i>
                 <span>Custom Ranges</span>
             </button>
-            <button type="button" id="split-tab-all" role="tab" aria-selected="false" aria-controls="mode-panel-all" data-mode="all" class="split-mode-tab flex-1 min-w-[140px] py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold bg-transparent text-slate-600 hover:bg-slate-100 transition-all flex items-center justify-center gap-2">
+            <button type="button" id="split-tab-every-x" role="tab" aria-selected="false" aria-controls="mode-panel-every-x" data-mode="every-x" tabindex="-1" class="split-mode-tab flex-1 min-w-[130px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold bg-transparent text-slate-600 hover:bg-slate-100 transition-all flex items-center justify-center gap-2">
+                <i data-lucide="split" class="w-4 h-4"></i>
+                <span>Every X Pages</span>
+            </button>
+            <button type="button" id="split-tab-all" role="tab" aria-selected="false" aria-controls="mode-panel-all" data-mode="all" tabindex="-1" class="split-mode-tab flex-1 min-w-[130px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold bg-transparent text-slate-600 hover:bg-slate-100 transition-all flex items-center justify-center gap-2">
                 <i data-lucide="copy" class="w-4 h-4"></i>
                 <span>Split Every Page</span>
             </button>
         </div>
 
-        <!-- Sub-panel: Visual Selection Mode -->
+        <!-- Sub-panel: Visual Selection & Split Points Mode -->
         <div id="mode-panel-visual" role="tabpanel" aria-labelledby="split-tab-visual" class="mode-panel space-y-4">
-            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="font-semibold text-slate-700 mr-1">Select:</span>
-                    <button type="button" id="vis-select-all" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium text-slate-700">All</button>
-                    <button type="button" id="vis-select-odd" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium text-slate-700">Odd Pages</button>
-                    <button type="button" id="vis-select-even" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium text-slate-700">Even Pages</button>
-                    <button type="button" id="vis-select-invert" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium text-slate-700">Invert</button>
-                    <button type="button" id="vis-select-clear" class="px-2.5 py-1.5 rounded-lg text-slate-500 hover:text-slate-800">Clear</button>
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3 text-xs">
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-slate-100">
+                    <div class="inline-flex rounded-lg bg-slate-100 p-1" role="group" aria-label="Visual split mode">
+                        <button type="button" id="visual-mode-select-btn" aria-pressed="true" class="px-3 py-1.5 rounded-md font-semibold bg-white text-slate-900 shadow-xs transition-all">
+                            Select Pages
+                        </button>
+                        <button type="button" id="visual-mode-dividers-btn" aria-pressed="false" class="px-3 py-1.5 rounded-md font-semibold text-slate-600 hover:text-slate-900 transition-all">
+                            Split Points
+                        </button>
+                    </div>
+                    <span class="text-slate-500" id="visual-mode-hint">Click pages to select or Shift+Click for ranges.</span>
                 </div>
-                <div class="text-slate-500">
-                    <span id="vis-selected-count" class="font-bold text-blue-600">0</span> pages selected (Shift+Click to select ranges)
+
+                <div id="visual-select-toolbar" class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="font-semibold text-slate-700 mr-1">Select:</span>
+                        <button type="button" id="vis-select-all" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium text-slate-700">All</button>
+                        <button type="button" id="vis-select-odd" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium text-slate-700">Odd Pages</button>
+                        <button type="button" id="vis-select-even" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium text-slate-700">Even Pages</button>
+                        <button type="button" id="vis-select-invert" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium text-slate-700">Invert</button>
+                        <button type="button" id="vis-select-clear" class="px-2.5 py-1.5 rounded-lg text-slate-500 hover:text-slate-800">Clear</button>
+                    </div>
+                    <div class="text-slate-500">
+                        <span id="vis-selected-count" class="font-bold text-blue-600">0</span> pages selected
+                    </div>
+                </div>
+
+                <div id="split-points-toolbar" class="hidden flex flex-wrap items-center justify-between gap-3">
+                    <div id="split-points-summary" class="text-slate-700 font-medium">
+                        Click between any two pages to insert a cut point.
+                    </div>
+                    <button type="button" id="split-points-reset-btn" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold text-slate-700 transition-colors">
+                        Reset Split Points
+                    </button>
                 </div>
             </div>
 
@@ -159,8 +186,8 @@ require_once __DIR__ . '/../includes/header.php';
                 <!-- Page cards injected by JS -->
             </div>
 
-            <!-- Output Format Toggle for Visual Mode -->
-            <div class="bg-white p-4 rounded-xl border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+            <!-- Output Format Toggle for Visual Select Mode -->
+            <div id="visual-output-format-bar" class="bg-white p-4 rounded-xl border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
                 <span class="font-bold text-slate-800">Output Delivery:</span>
                 <div class="flex items-center gap-4">
                     <label class="flex items-center gap-2 cursor-pointer">
@@ -204,6 +231,32 @@ require_once __DIR__ . '/../includes/header.php';
                     </label>
                 </div>
             </div>
+        </div>
+
+        <!-- Sub-panel: Split Every X Pages Mode -->
+        <div id="mode-panel-every-x" role="tabpanel" aria-labelledby="split-tab-every-x" class="mode-panel hidden bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                <div>
+                    <label for="every-x-input" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                        Pages Per Output File
+                    </label>
+                    <input
+                        type="number"
+                        id="every-x-input"
+                        min="1"
+                        step="1"
+                        value="2"
+                        class="w-full px-4 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    >
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" data-every-x-preset="1" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors">Every 1 page</button>
+                    <button type="button" data-every-x-preset="2" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors">Every 2 pages</button>
+                    <button type="button" data-every-x-preset="5" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors">Every 5 pages</button>
+                    <button type="button" data-every-x-preset="10" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors">Every 10 pages</button>
+                </div>
+            </div>
+            <p id="every-x-preview" class="text-xs text-slate-600 bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200"></p>
         </div>
 
         <!-- Sub-panel: Split Every Page Mode -->
