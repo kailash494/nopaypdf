@@ -1333,6 +1333,355 @@ const TOOL_SPECS = [
             return { filename: dl.filename, size: dl.size, leakedBg };
         `,
     },
+    {
+        slug: 'flatten-pdf',
+        run: () => `
+            const { PDFDocument, rgb } = window.PDFLib;
+            const doc = await PDFDocument.create();
+            const page = doc.addPage([612, 792]);
+            page.drawText('VECTOR FORM LABEL 2026', { x: 50, y: 700, size: 18, color: rgb(0, 0, 0) });
+            const form = doc.getForm();
+            const tf = form.createTextField('applicant_name');
+            tf.setText('Jane Applicant');
+            tf.addToPage(page, { x: 50, y: 630, width: 220, height: 28 });
+            const srcFile = new File([await doc.save()], 'AcroFormSrc.pdf', { type: 'application/pdf' });
+
+            window.__feedFiles('#flatten-file-input', [srcFile]);
+            await window.__waitForVisible('#workspace-view');
+            await new Promise((r) => setTimeout(r, 250));
+
+            // 1. Vector Form Flatten (default)
+            document.getElementById('flatten-submit-btn').click();
+            await window.__waitForVisible('#result-view', 25000);
+            document.getElementById('download-flattened-btn').click();
+            const dlVec = await window.__readLastDownload();
+            if (!dlVec || !dlVec.filename.endsWith('.pdf') || !dlVec.ascii.startsWith('%PDF-')) {
+                throw new Error('Invalid flatten-pdf vector export: ' + JSON.stringify(dlVec));
+            }
+            const vecDoc = await PDFDocument.load(dlVec.bytes.slice(0));
+            const remainingFields = vecDoc.getForm().getFields().length;
+            if (remainingFields !== 0) {
+                throw new Error('Expected 0 interactive form fields after vector flatten, found: ' + remainingFields);
+            }
+            const pJs = await window.pdfjsLib.getDocument({ data: dlVec.bytes.slice(0) }).promise;
+            const txt = (await (await pJs.getPage(1)).getTextContent()).items.map((it) => it.str).join(' ');
+            await pJs.destroy();
+            if (!txt.includes('VECTOR FORM LABEL 2026')) {
+                throw new Error('Vector flatten lost selectable text: ' + txt);
+            }
+
+            // 2. Read-Only Raster Flatten
+            document.getElementById('flatten-mode-raster').click();
+            document.getElementById('flatten-submit-btn').click();
+            await window.__waitForVisible('#result-view', 25000);
+            document.getElementById('download-flattened-btn').click();
+            const dlRaster = await window.__readLastDownload();
+            if (!dlRaster || !dlRaster.ascii.startsWith('%PDF-')) {
+                throw new Error('Invalid flatten-pdf read-only export');
+            }
+            return { vecSize: dlVec.size, rasterSize: dlRaster.size, remainingFields };
+        `,
+    },
+    {
+        slug: 'extract-pdf-pages',
+        run: () => `
+            const f = await window.__makeSamplePdfFile('ExtractSrc.pdf', 4);
+            window.__feedFiles('#extract-file-input', [f]);
+            await window.__waitForVisible('#workspace-view');
+            await new Promise((r) => setTimeout(r, 400));
+
+            document.getElementById('ext-select-odd').click();
+            if (document.getElementById('ext-range-input').value !== '1, 3') {
+                throw new Error('Expected synced range "1, 3", got: ' + document.getElementById('ext-range-input').value);
+            }
+            document.getElementById('extract-submit-btn').click();
+            await window.__waitForVisible('#result-view', 25000);
+            document.getElementById('download-extracted-btn').click();
+            const dlMerged = await window.__readLastDownload();
+            if (!dlMerged || !dlMerged.filename.endsWith('.pdf') || !dlMerged.ascii.startsWith('%PDF-')) {
+                throw new Error('Invalid extract merged PDF: ' + JSON.stringify(dlMerged));
+            }
+            const mDoc = await window.PDFLib.PDFDocument.load(dlMerged.bytes.slice(0));
+            if (mDoc.getPageCount() !== 2) {
+                throw new Error('Expected 2 extracted odd pages, got: ' + mDoc.getPageCount());
+            }
+
+            // Separate PDFs (.zip)
+            document.getElementById('ext-out-zip').click();
+            document.getElementById('extract-submit-btn').click();
+            await window.__waitForVisible('#result-view', 25000);
+            document.getElementById('download-extracted-btn').click();
+            const dlZip = await window.__readLastDownload();
+            if (!dlZip || !dlZip.filename.endsWith('.zip') || !dlZip.ascii.startsWith('PK')) {
+                throw new Error('Invalid extract ZIP export: ' + JSON.stringify(dlZip));
+            }
+            const loadedZip = await window.JSZip.loadAsync(dlZip.bytes);
+            const zipNames = Object.keys(loadedZip.files).filter((k) => !loadedZip.files[k].dir && k.endsWith('.pdf'));
+            if (zipNames.length !== 2) {
+                throw new Error('Expected 2 PDFs inside extract ZIP, got: ' + JSON.stringify(zipNames));
+            }
+            return { mergedPages: mDoc.getPageCount(), zipFiles: zipNames };
+        `,
+    },
+    {
+        slug: 'delete-pdf-pages',
+        run: () => `
+            const doc = await window.PDFLib.PDFDocument.create();
+            ['KEEP ONE', 'DROP TWO', 'KEEP THREE'].forEach((lbl) => {
+                const p = doc.addPage([612, 792]);
+                p.drawText(lbl, { x: 60, y: 600, size: 22 });
+            });
+            const f = new File([await doc.save()], 'DeleteSrc.pdf', { type: 'application/pdf' });
+            window.__feedFiles('#delete-file-input', [f]);
+            await window.__waitForVisible('#workspace-view');
+            await new Promise((r) => setTimeout(r, 400));
+
+            // Magnifier open & Escape close check
+            document.querySelector('.del-mag-btn[data-page="1"]').click();
+            await window.__waitForVisible('#del-magnifier-modal', 10000);
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+            if (!document.getElementById('del-magnifier-modal').classList.contains('hidden')) {
+                throw new Error('Delete magnifier did not close on Escape');
+            }
+
+            // Mark page 2 for deletion & export
+            document.querySelector('.del-page-card[data-page="2"]').click();
+            document.getElementById('delete-submit-btn').click();
+            await window.__waitForVisible('#result-view', 25000);
+            document.getElementById('download-deleted-btn').click();
+            const dl = await window.__readLastDownload();
+            if (!dl || !dl.filename.endsWith('.pdf') || !dl.ascii.startsWith('%PDF-')) {
+                throw new Error('Invalid delete-pdf-pages export: ' + JSON.stringify(dl));
+            }
+            const pJs = await window.pdfjsLib.getDocument({ data: dl.bytes.slice(0) }).promise;
+            if (pJs.numPages !== 2) {
+                throw new Error('Expected 2 remaining pages after deleting page 2, got: ' + pJs.numPages);
+            }
+            const t1 = (await (await pJs.getPage(1)).getTextContent()).items.map((it) => it.str).join(' ');
+            const t2 = (await (await pJs.getPage(2)).getTextContent()).items.map((it) => it.str).join(' ');
+            await pJs.destroy();
+            if (!t1.includes('KEEP ONE') || !t2.includes('KEEP THREE')) {
+                throw new Error('Unexpected remaining pages text: ' + JSON.stringify({ t1, t2 }));
+            }
+            return { remainingPages: pJs.numPages, t1, t2 };
+        `,
+    },
+    {
+        slug: 'rotate-pdf-pages',
+        run: () => `
+            const f = await window.__makeSamplePdfFile('RotateSrc.pdf', 3, { width: 612, height: 792 });
+            window.__feedFiles('#rotate-file-input', [f]);
+            await window.__waitForVisible('#workspace-view');
+            await new Promise((r) => setTimeout(r, 400));
+
+            const scopeSel = document.getElementById('rot-batch-scope');
+            scopeSel.value = 'odd';
+            document.getElementById('rot-batch-cw-btn').click();
+
+            document.getElementById('rotate-submit-btn').click();
+            await window.__waitForVisible('#result-view', 25000);
+            document.getElementById('download-rotated-btn').click();
+            const dl = await window.__readLastDownload();
+            if (!dl || !dl.filename.endsWith('.pdf') || !dl.ascii.startsWith('%PDF-')) {
+                throw new Error('Invalid rotate-pdf-pages export: ' + JSON.stringify(dl));
+            }
+            const rDoc = await window.PDFLib.PDFDocument.load(dl.bytes.slice(0));
+            const angles = rDoc.getPages().map((p) => p.getRotation().angle);
+            if (angles[0] !== 90 || angles[1] !== 0 || angles[2] !== 90) {
+                throw new Error('Expected [90, 0, 90] angles for Odd +90 CW, got: ' + JSON.stringify(angles));
+            }
+            return { angles, size: dl.size };
+        `,
+    },
+    {
+        slug: 'alternate-mix-pdf',
+        run: () => `
+            const makeDoc = async (name, labels) => {
+                const d = await window.PDFLib.PDFDocument.create();
+                labels.forEach((lbl) => {
+                    const p = d.addPage([400, 400]);
+                    p.drawText(lbl, { x: 50, y: 200, size: 22 });
+                });
+                return new File([await d.save()], name, { type: 'application/pdf' });
+            };
+            const fA = await makeDoc('Front.pdf', ['A1', 'A2']);
+            const fB = await makeDoc('BackReversed.pdf', ['B2', 'B1']);
+            window.__feedFiles('#mix-file-input', [fA, fB]);
+            await window.__waitForVisible('#workspace-view');
+            await new Promise((r) => setTimeout(r, 250));
+
+            // Check Reverse Page Order on the 2nd queued PDF (BackReversed.pdf)
+            const revChks = document.querySelectorAll('#mix-file-list input[data-rev-id]');
+            if (revChks.length !== 2) throw new Error('Expected 2 queued PDFs in mix queue');
+            revChks[1].click();
+
+            document.getElementById('mix-submit-btn').click();
+            await window.__waitForVisible('#result-view', 25000);
+            document.getElementById('download-mixed-btn').click();
+            const dl = await window.__readLastDownload();
+            if (!dl || !dl.filename.endsWith('.pdf') || !dl.ascii.startsWith('%PDF-')) {
+                throw new Error('Invalid alternate-mix-pdf export: ' + JSON.stringify(dl));
+            }
+            const pJs = await window.pdfjsLib.getDocument({ data: dl.bytes.slice(0) }).promise;
+            const outTexts = [];
+            for (let p = 1; p <= pJs.numPages; p++) {
+                const tc = await (await pJs.getPage(p)).getTextContent();
+                outTexts.push(tc.items.map((it) => it.str).join(' ').trim());
+            }
+            await pJs.destroy();
+            if (JSON.stringify(outTexts) !== JSON.stringify(['A1', 'B1', 'A2', 'B2'])) {
+                throw new Error('Expected interleaved sequence [A1, B1, A2, B2], got: ' + JSON.stringify(outTexts));
+            }
+            return { sequence: outTexts, size: dl.size };
+        `,
+    },
+    {
+        slug: 'split-pdf-down-the-middle',
+        run: () => `
+            const doc = await window.PDFLib.PDFDocument.create();
+            const s1 = doc.addPage([1000, 600]);
+            s1.drawText('LEFT SIDE 1', { x: 100, y: 300, size: 22 });
+            s1.drawText('RIGHT SIDE 2', { x: 650, y: 300, size: 22 });
+            const f = new File([await doc.save()], 'Spread1000x600.pdf', { type: 'application/pdf' });
+
+            window.__feedFiles('#split-mid-file-input', [f]);
+            await window.__waitForVisible('#workspace-view');
+            await new Promise((r) => setTimeout(r, 400));
+
+            if (!document.getElementById('split-axis-vertical').checked) {
+                throw new Error('Expected automatic vertical cut selection on 1000x600 landscape spread');
+            }
+            document.getElementById('split-mid-submit-btn').click();
+            await window.__waitForVisible('#result-view', 25000);
+            document.getElementById('download-split-mid-btn').click();
+            const dl = await window.__readLastDownload();
+            if (!dl || !dl.filename.endsWith('.pdf') || !dl.ascii.startsWith('%PDF-')) {
+                throw new Error('Invalid split-pdf-down-the-middle export: ' + JSON.stringify(dl));
+            }
+            const outDoc = await window.PDFLib.PDFDocument.load(dl.bytes.slice(0));
+            if (outDoc.getPageCount() !== 2) {
+                throw new Error('Expected 2 split pages, got: ' + outDoc.getPageCount());
+            }
+            const sz0 = outDoc.getPage(0).getCropBox();
+            const sz1 = outDoc.getPage(1).getCropBox();
+            if (Math.round(sz0.width) !== 500 || Math.round(sz0.height) !== 600 || Math.round(sz1.width) !== 500) {
+                throw new Error('Expected 500x600 cut dimensions, got: ' + JSON.stringify({ sz0, sz1 }));
+            }
+
+            // Booklet Scan Repagination check ([P4, P1], [P2, P3] -> [P1, P2, P3, P4])
+            const bDoc = await window.PDFLib.PDFDocument.create();
+            const bs1 = bDoc.addPage([1000, 600]);
+            bs1.drawText('BK PAGE 4', { x: 100, y: 300, size: 20 });
+            bs1.drawText('BK PAGE 1', { x: 650, y: 300, size: 20 });
+            const bs2 = bDoc.addPage([1000, 600]);
+            bs2.drawText('BK PAGE 2', { x: 100, y: 300, size: 20 });
+            bs2.drawText('BK PAGE 3', { x: 650, y: 300, size: 20 });
+            const bf = new File([await bDoc.save()], 'BookletScan.pdf', { type: 'application/pdf' });
+            window.__feedFiles('#split-mid-file-input', [bf]);
+            await window.__waitForVisible('#workspace-view');
+            await new Promise((r) => setTimeout(r, 350));
+            document.getElementById('split-mid-booklet').checked = true;
+            document.getElementById('split-mid-submit-btn').click();
+            await window.__waitForVisible('#result-view', 25000);
+            document.getElementById('download-split-mid-btn').click();
+            const dlBk = await window.__readLastDownload();
+            const pJs = await window.pdfjsLib.getDocument({ data: dlBk.bytes.slice(0) }).promise;
+            const firstPageTxt = (await (await pJs.getPage(1)).getTextContent()).items.map((it) => it.str).join(' ');
+            const lastPageTxt = (await (await pJs.getPage(4)).getTextContent()).items.map((it) => it.str).join(' ');
+            await pJs.destroy();
+            if (!firstPageTxt.includes('BK PAGE 1') || !lastPageTxt.includes('BK PAGE 4')) {
+                throw new Error('Booklet repagination order mismatch: ' + JSON.stringify({ firstPageTxt, lastPageTxt }));
+            }
+            return { halfWidth: Math.round(sz0.width), halfHeight: Math.round(sz0.height), bookletRepaginated: true };
+        `,
+    },
+    {
+        slug: 'delete-pdf-annotations',
+        run: () => `
+            const { PDFDocument, PDFName, PDFArray } = window.PDFLib;
+            const doc = await PDFDocument.create();
+            const page = doc.addPage([612, 792]);
+            page.drawText('Document with Highlight, Note and Link', { x: 50, y: 700, size: 16 });
+            const aHighlight = doc.context.obj({ Type: 'Annot', Subtype: 'Highlight', Rect: [50, 690, 180, 720] });
+            const aText = doc.context.obj({ Type: 'Annot', Subtype: 'Text', Rect: [200, 690, 224, 714], Contents: 'Sticky note' });
+            const aLink = doc.context.obj({
+                Type: 'Annot',
+                Subtype: 'Link',
+                Rect: [50, 650, 180, 675],
+                A: { S: 'URI', URI: 'https://nopaypdf.com/' },
+            });
+            page.node.set(PDFName.of('Annots'), doc.context.obj([
+                doc.context.register(aHighlight),
+                doc.context.register(aText),
+                doc.context.register(aLink),
+            ]));
+            const f = new File([await doc.save()], 'Annotated.pdf', { type: 'application/pdf' });
+
+            window.__feedFiles('#annots-file-input', [f]);
+            await window.__waitForVisible('#workspace-view');
+            await new Promise((r) => setTimeout(r, 200));
+
+            if (document.getElementById('annot-chk-link').checked) {
+                throw new Error('Expected Link checkbox to be unchecked (preserved) by default');
+            }
+            const totalTxt = document.getElementById('doc-annot-total').textContent || '';
+            if (!totalTxt.includes('3')) {
+                throw new Error('Expected 3 detected annotations, got: ' + totalTxt);
+            }
+
+            document.getElementById('annots-submit-btn').click();
+            await window.__waitForVisible('#result-view', 25000);
+            document.getElementById('download-cleaned-btn').click();
+            const dl = await window.__readLastDownload();
+            if (!dl || !dl.filename.endsWith('.pdf') || !dl.ascii.startsWith('%PDF-')) {
+                throw new Error('Invalid delete-pdf-annotations export');
+            }
+            const cleanDoc = await PDFDocument.load(dl.bytes.slice(0));
+            const cleanAnnots = cleanDoc.context.lookup(cleanDoc.getPage(0).node.get(PDFName.of('Annots')));
+            if (!(cleanAnnots instanceof PDFArray) || cleanAnnots.size() !== 1) {
+                throw new Error('Expected exactly 1 preserved Link annotation, got size=' + (cleanAnnots?.size?.() ?? 0));
+            }
+            const keptDict = cleanDoc.context.lookup(cleanAnnots.get(0));
+            const keptSub = cleanDoc.context.lookup(keptDict.get(PDFName.of('Subtype')))?.encodedName;
+            if (keptSub !== '/Link') {
+                throw new Error('Expected remaining annotation to be /Link, got: ' + keptSub);
+            }
+            return { detected: totalTxt, preservedSubtype: keptSub };
+        `,
+    },
+    {
+        slug: 'extract-text-from-pdf',
+        run: () => `
+            const f = await window.__makeSamplePdfFile('TextSource.pdf', 2);
+
+            window.__feedFiles('#txt-file-input', [f]);
+            await window.__waitForVisible('#workspace-view');
+            await new Promise((r) => setTimeout(r, 400));
+
+            const area = document.getElementById('txt-preview-area');
+            if (!area.value.includes('--- Page 1 ---') || !area.value.includes('TEST PAGE 1') || !area.value.includes('TEST PAGE 2')) {
+                throw new Error('Extracted text preview missing expected lines: ' + area.value);
+            }
+
+            // Toggle page headers off & verify
+            document.getElementById('txt-include-headers').click();
+            await new Promise((r) => setTimeout(r, 250));
+            if (area.value.includes('--- Page 1 ---')) {
+                throw new Error('Expected page headers removed when unchecked');
+            }
+
+            document.getElementById('download-txt-btn').click();
+            const dlTxt = await window.__readLastDownload();
+            if (!dlTxt || !dlTxt.filename.endsWith('.txt') || !dlTxt.mime.includes('text/plain')) {
+                throw new Error('Invalid extract-text-from-pdf .txt export: ' + JSON.stringify(dlTxt));
+            }
+            const decoded = new TextDecoder().decode(dlTxt.bytes);
+            if (!decoded.includes('TEST PAGE 1') || !decoded.includes('TEST PAGE 2')) {
+                throw new Error('Downloaded .txt file missing expected content: ' + decoded);
+            }
+            return { filename: dlTxt.filename, size: dlTxt.size, words: document.getElementById('txt-word-count').textContent };
+        `,
+    },
 ];
 
 async function run() {

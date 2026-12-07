@@ -157,6 +157,71 @@ require_once __DIR__ . '/tool-registry.php';
                 });
             }
 
+            // Desktop header category dropdown menus (hover, click, Escape)
+            const navDropdowns = Array.from(document.querySelectorAll('[data-nav-dropdown]'));
+            const closeAllNavDropdowns = (exceptWrap = null) => {
+                navDropdowns.forEach((wrap) => {
+                    if (wrap === exceptWrap) return;
+                    const panel = wrap.querySelector('.nav-dropdown-panel');
+                    const btn = wrap.querySelector('.nav-dropdown-btn');
+                    const chev = wrap.querySelector('.nav-dropdown-chevron');
+                    if (panel) panel.classList.add('hidden');
+                    if (btn) btn.setAttribute('aria-expanded', 'false');
+                    if (chev) chev.classList.remove('rotate-180');
+                });
+            };
+            navDropdowns.forEach((wrap) => {
+                let closeTimer = null;
+                const btn = wrap.querySelector('.nav-dropdown-btn');
+                const panel = wrap.querySelector('.nav-dropdown-panel');
+                const chev = wrap.querySelector('.nav-dropdown-chevron');
+                const openPanel = () => {
+                    if (closeTimer) {
+                        clearTimeout(closeTimer);
+                        closeTimer = null;
+                    }
+                    closeAllNavDropdowns(wrap);
+                    if (panel) panel.classList.remove('hidden');
+                    if (btn) btn.setAttribute('aria-expanded', 'true');
+                    if (chev) chev.classList.add('rotate-180');
+                };
+                const scheduleClose = () => {
+                    if (closeTimer) clearTimeout(closeTimer);
+                    closeTimer = setTimeout(() => {
+                        if (panel) panel.classList.add('hidden');
+                        if (btn) btn.setAttribute('aria-expanded', 'false');
+                        if (chev) chev.classList.remove('rotate-180');
+                    }, 120);
+                };
+                wrap.addEventListener('mouseenter', openPanel);
+                wrap.addEventListener('mouseleave', scheduleClose);
+                if (btn && panel) {
+                    btn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        const isOpen = !panel.classList.contains('hidden');
+                        if (isOpen) {
+                            closeAllNavDropdowns();
+                        } else {
+                            openPanel();
+                        }
+                    });
+                }
+            });
+            document.addEventListener('click', (e) => {
+                if (!e.target.closest('[data-nav-dropdown]')) {
+                    closeAllNavDropdowns();
+                }
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    const activeWrap = document.activeElement?.closest('[data-nav-dropdown]');
+                    closeAllNavDropdowns();
+                    if (activeWrap) {
+                        activeWrap.querySelector('.nav-dropdown-btn')?.focus();
+                    }
+                }
+            });
+
             // Footer cookie preferences button
             const cookiePrefBtn = document.getElementById('footer-cookie-settings-btn');
             if (cookiePrefBtn && window.PDFCookieConsent) {

@@ -75,13 +75,60 @@ $pageMeta = $pageMeta ?? [];
                     </a>
                 </div>
 
-                <!-- Desktop Category Navigation -->
-                <nav class="hidden md:flex items-center space-x-1 lg:space-x-2 text-sm font-medium">
+                <!-- Desktop Category Navigation with Dropdowns -->
+                <?php
+                $navCategories = [
+                    ['label' => 'Organize', 'category' => 'Organize', 'align' => 'left-0', 'wide' => true],
+                    ['label' => 'Convert', 'category' => 'Convert', 'align' => 'left-0', 'wide' => false],
+                    ['label' => 'Security', 'category' => 'Optimize & Security', 'align' => 'right-0', 'wide' => true],
+                    ['label' => 'Edit & OCR', 'category' => 'Edit & OCR', 'align' => 'right-0', 'wide' => false],
+                ];
+                ?>
+                <nav class="hidden md:flex items-center space-x-1 lg:space-x-2 text-sm font-medium" aria-label="Primary tool categories">
                     <a href="/#tools-section" data-cat="all" class="cat-nav-link px-3 py-2 rounded-lg text-slate-600 hover:text-blue-600 hover:bg-slate-100 transition-colors">All Tools</a>
-                    <a href="/#tools-section" data-cat="organize" class="cat-nav-link px-3 py-2 rounded-lg text-slate-600 hover:text-blue-600 hover:bg-slate-100 transition-colors">Organize</a>
-                    <a href="/#tools-section" data-cat="convert" class="cat-nav-link px-3 py-2 rounded-lg text-slate-600 hover:text-blue-600 hover:bg-slate-100 transition-colors">Convert</a>
-                    <a href="/#tools-section" data-cat="optimize & security" class="cat-nav-link px-3 py-2 rounded-lg text-slate-600 hover:text-blue-600 hover:bg-slate-100 transition-colors">Security</a>
-                    <a href="/#tools-section" data-cat="edit & ocr" class="cat-nav-link px-3 py-2 rounded-lg text-slate-600 hover:text-blue-600 hover:bg-slate-100 transition-colors">Edit & OCR</a>
+                    <?php foreach ($navCategories as $navItem):
+                        $catTools = array_filter(get_tools_by_category($navItem['category']), static fn($t) => ($t['status'] ?? '') === 'active');
+                        $catSlug = strtolower($navItem['category']);
+                    ?>
+                        <div class="relative nav-dropdown-wrap" data-nav-dropdown>
+                            <button
+                                type="button"
+                                class="nav-dropdown-btn px-3 py-2 rounded-lg text-slate-600 hover:text-blue-600 hover:bg-slate-100 transition-colors inline-flex items-center gap-1 cursor-pointer"
+                                aria-expanded="false"
+                                aria-haspopup="true"
+                            >
+                                <span><?= htmlspecialchars($navItem['label'], ENT_QUOTES, 'UTF-8') ?></span>
+                                <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 transition-transform nav-dropdown-chevron"></i>
+                            </button>
+                            <div class="nav-dropdown-panel hidden absolute top-full <?= $navItem['align'] ?> pt-1.5 z-50">
+                                <div class="bg-white rounded-2xl border border-slate-200 shadow-xl p-2 <?= $navItem['wide'] ? 'w-[420px]' : 'w-64' ?>">
+                                    <div class="grid <?= $navItem['wide'] ? 'grid-cols-2' : 'grid-cols-1' ?> gap-1">
+                                        <?php foreach ($catTools as $tSlug => $toolItem): ?>
+                                            <a
+                                                href="/<?= htmlspecialchars($tSlug, ENT_QUOTES, 'UTF-8') ?>/"
+                                                class="flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-blue-50/70 text-slate-700 hover:text-blue-700 transition-colors group"
+                                            >
+                                                <span class="w-7 h-7 rounded-lg bg-slate-100 group-hover:bg-blue-100 text-slate-600 group-hover:text-blue-600 flex items-center justify-center shrink-0 transition-colors">
+                                                    <i data-lucide="<?= htmlspecialchars($toolItem['icon'], ENT_QUOTES, 'UTF-8') ?>" class="w-3.5 h-3.5"></i>
+                                                </span>
+                                                <span class="text-xs font-semibold truncate"><?= htmlspecialchars($toolItem['name'], ENT_QUOTES, 'UTF-8') ?></span>
+                                            </a>
+                                        <?php endforeach; ?>
+                                    </div>
+                                    <div class="mt-1.5 pt-1.5 border-t border-slate-100">
+                                        <a
+                                            href="/?cat=<?= rawurlencode($catSlug) ?>#tools-section"
+                                            data-cat="<?= htmlspecialchars($catSlug, ENT_QUOTES, 'UTF-8') ?>"
+                                            class="cat-nav-link flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-blue-600 hover:bg-blue-50 transition-colors"
+                                        >
+                                            <span>Browse <?= htmlspecialchars($navItem['label'], ENT_QUOTES, 'UTF-8') ?> Tools</span>
+                                            <i data-lucide="arrow-right" class="w-3 h-3"></i>
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
                 </nav>
 
                 <!-- Header Actions & Privacy Pill -->
@@ -116,10 +163,23 @@ $pageMeta = $pageMeta ?? [];
                 <span class="text-[10px] uppercase font-extrabold bg-blue-600 text-white px-1.5 py-0.5 rounded">New</span>
             </a>
             <a href="/#tools-section" data-cat="all" class="mobile-cat-link block px-3 py-2 rounded-md text-base font-medium text-slate-700 hover:text-blue-600 hover:bg-slate-50">All Tools</a>
-            <a href="/#tools-section" data-cat="organize" class="mobile-cat-link block px-3 py-2 rounded-md text-base font-medium text-slate-700 hover:text-blue-600 hover:bg-slate-50">Organize</a>
-            <a href="/#tools-section" data-cat="convert" class="mobile-cat-link block px-3 py-2 rounded-md text-base font-medium text-slate-700 hover:text-blue-600 hover:bg-slate-50">Convert</a>
-            <a href="/#tools-section" data-cat="optimize & security" class="mobile-cat-link block px-3 py-2 rounded-md text-base font-medium text-slate-700 hover:text-blue-600 hover:bg-slate-50">Security</a>
-            <a href="/#tools-section" data-cat="edit & ocr" class="mobile-cat-link block px-3 py-2 rounded-md text-base font-medium text-slate-700 hover:text-blue-600 hover:bg-slate-50">Edit & OCR</a>
+            <?php foreach ($navCategories as $navItem):
+                $catTools = array_filter(get_tools_by_category($navItem['category']), static fn($t) => ($t['status'] ?? '') === 'active');
+            ?>
+                <details class="rounded-md">
+                    <summary class="flex items-center justify-between px-3 py-2 rounded-md text-base font-medium text-slate-700 hover:text-blue-600 hover:bg-slate-50 cursor-pointer list-none">
+                        <span><?= htmlspecialchars($navItem['label'], ENT_QUOTES, 'UTF-8') ?></span>
+                        <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400"></i>
+                    </summary>
+                    <div class="pl-4 pr-2 py-1 space-y-0.5">
+                        <?php foreach ($catTools as $tSlug => $toolItem): ?>
+                            <a href="/<?= htmlspecialchars($tSlug, ENT_QUOTES, 'UTF-8') ?>/" class="block px-2.5 py-1.5 rounded-md text-sm text-slate-600 hover:text-blue-600 hover:bg-slate-50">
+                                <?= htmlspecialchars($toolItem['name'], ENT_QUOTES, 'UTF-8') ?>
+                            </a>
+                        <?php endforeach; ?>
+                    </div>
+                </details>
+            <?php endforeach; ?>
             <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 px-3">
                 <span>100% In-Browser Privacy</span>
                 <span class="text-emerald-600 font-semibold">Active</span>
