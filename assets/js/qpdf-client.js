@@ -363,6 +363,41 @@
                 outputBytes: res.outputBytes,
             };
         },
+
+        /**
+         * Run structural diagnostics via `qpdf --check` without triggering unhandled noise.
+         */
+        async checkPdf(inputBytes, password = '') {
+            const args = [];
+            if (password) args.push(`--password=${password}`);
+            args.push('--check', '/in.pdf');
+
+            const res = await this.run(inputBytes, args, { quiet: true });
+            return {
+                ok: res.ok,
+                exitCode: res.exitCode,
+                stdout: res.stdout || '',
+                stderr: res.stderr || '',
+            };
+        },
+
+        /**
+         * Rebuild / recover PDF xref tables, object tables, and streams via qpdf-wasm.
+         */
+        async repairPdf(inputBytes) {
+            const res = await this.run(
+                inputBytes,
+                (inPath, outPath) => [inPath, outPath],
+                { quiet: true }
+            );
+            return {
+                ok: (res.exitCode === 0 || res.exitCode === 3) && Boolean(res.outputBytes),
+                exitCode: res.exitCode,
+                outputBytes: res.outputBytes,
+                stdout: res.stdout || '',
+                stderr: res.stderr || '',
+            };
+        },
     };
 
     window.QPDFClient = QPDFClient;

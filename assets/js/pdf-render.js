@@ -333,6 +333,128 @@
                 rotateDeg: pdfRotateDeg,
             };
         },
+
+        /**
+         * Cache fetched TTF fonts across multi-file stamping jobs cleanly.
+         */
+        _fontBytesCache: new Map(),
+
+        sanitizeWinAnsi(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/[\u2018\u2019]/g, "'")
+                .replace(/[\u201C\u201D]/g, '"')
+                .replace(/[\u2013\u2014]/g, '-')
+                .replace(/\u2022/g, '*')
+                .replace(/\u2026/g, '...')
+                .replace(/[^\x20-\x7E\xA0-\xFF]/g, '');
+        },
+
+        async embedPdfFont(doc, fontChoice = 'Helvetica', forceUnicode = false) {
+            const { StandardFonts } = window.PDFLib;
+            const wantsLiberation = String(fontChoice).startsWith('Liberation') || forceUnicode;
+
+            if (wantsLiberation && window.fontkit && typeof doc.registerFontkit === 'function') {
+                try {
+                    doc.registerFontkit(window.fontkit);
+                    const ttfPath = (fontChoice === 'LiberationSerif' || fontChoice === 'TimesRoman')
+                        ? '/assets/fonts/liberation/LiberationSerif-Regular.ttf'
+                        : ((fontChoice === 'LiberationMono' || fontChoice === 'Courier')
+                            ? '/assets/fonts/liberation/LiberationMono-Regular.ttf'
+                            : '/assets/fonts/liberation/LiberationSans-Regular.ttf');
+                    let bytes = this._fontBytesCache.get(ttfPath);
+                    if (!bytes) {
+                        const resp = await fetch(ttfPath);
+                        if (resp.ok) {
+                            bytes = await resp.arrayBuffer();
+                            this._fontBytesCache.set(ttfPath, bytes);
+                        }
+                    }
+                    if (bytes) {
+                        const embedded = await doc.embedFont(bytes.slice(0), { subset: true });
+                        return { font: embedded, unicodeCapable: true };
+                    }
+                } catch (_) {}
+            }
+
+            const stdMap = {
+                Helvetica: StandardFonts.Helvetica,
+                LiberationSans: StandardFonts.Helvetica,
+                TimesRoman: StandardFonts.TimesRoman,
+                LiberationSerif: StandardFonts.TimesRoman,
+                Courier: StandardFonts.Courier,
+                LiberationMono: StandardFonts.Courier,
+            };
+            const stdFont = await doc.embedFont(stdMap[fontChoice] || StandardFonts.Helvetica);
+            return { font: stdFont, unicodeCapable: false };
+        },
+
+        filterEncodableText(str, font, unicodeCapable) {
+            if (!str) return '';
+            if (!unicodeCapable) return this.sanitizeWinAnsi(str);
+            let safe = '';
+            for (const ch of str) {
+                try {
+                    font.widthOfTextAtSize(ch, 10);
+                    safe += ch;
+                } catch (_) {}
+            }
+            return safe;
+        },
+
+        /**
+         * Draw an embedded source PDFPage into an upright visual target box
+         * (dx, dy from top-left of output page) while compensating for srcBox.rotation.
+         */
+        drawEmbeddedPageInVisualRect(outPage, embeddedSrc, srcBox, destRect, outPageHeight, options = {}) {
+            const { degrees } = window.PDFLib;
+            const outH = outPageHeight ?? outPage.getHeight();
+            const dx = destRect.x || 0;
+            const dy = destRect.y || 0;
+            const dw = Math.max(1, destRect.width);
+            const dh = Math.max(1, destRect.height);
+
+            const srcVW = Math.max(1, srcBox.visualWidth);
+            const srcVH = Math.max(1, srcBox.visualHeight);
+            const mode = options.scaleMode || 'fit';
+            const scale = mode === 'center' ? 1.0 : Math.min(dw / srcVW, dh / srcVH);
+
+            const w = embeddedSrc.width * scale;
+            const h = embeddedSrc.height * scale;
+            const cwRot = srcBox.rotation || 0;
+            const visDrawW = (cwRot === 90 || cwRot === 270) ? h : w;
+            const visDrawH = (cwRot === 90 || cwRot === 270) ? w : h;
+
+            const leftVis = dx + (dw - visDrawW) / 2;
+            const topVis = dy + (dh - visDrawH) / 2;
+            const botPdfY = outH - topVis - visDrawH;
+
+            let x = leftVis;
+            let y = botPdfY;
+            let pdfRot = 0;
+
+            if (cwRot === 90) {
+                x = leftVis;
+                y = botPdfY + visDrawH;
+                pdfRot = -90;
+            } else if (cwRot === 180) {
+                x = leftVis + visDrawW;
+                y = botPdfY + visDrawH;
+                pdfRot = 180;
+            } else if (cwRot === 270) {
+                x = leftVis + visDrawW;
+                y = botPdfY;
+                pdfRot = 90;
+            }
+
+            outPage.drawPage(embeddedSrc, {
+                x,
+                y,
+                width: w,
+                height: h,
+                rotate: degrees(pdfRot),
+            });
+        },
     };
 
     window.PDFRender = PDFRender;

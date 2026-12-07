@@ -1682,6 +1682,280 @@ const TOOL_SPECS = [
             return { filename: dlTxt.filename, size: dlTxt.size, words: document.getElementById('txt-word-count').textContent };
         `,
     },
+    {
+        slug: 'header-footer-pdf',
+        run: () => `
+            const f = await window.__makeSamplePdfFile('Brief.pdf', 3);
+            window.__feedFiles('#hf-file-input', [f]);
+            await window.__waitForVisible('#hf-workspace');
+            await new Promise((r) => setTimeout(r, 250));
+
+            document.getElementById('hf-hdr-left').value = '{filename}';
+            document.getElementById('hf-hdr-right').value = '{date}';
+            document.getElementById('hf-ftr-center').value = 'Page {n} of {total}';
+            document.getElementById('hf-skip-first').checked = true;
+            document.getElementById('hf-mirror-even').checked = true;
+            document.getElementById('hf-increase-margins').checked = true;
+            document.getElementById('hf-hdr-left').dispatchEvent(new Event('input', { bubbles: true }));
+
+            document.getElementById('hf-submit-btn').click();
+            await window.__waitForVisible('#result-view', 25000);
+            document.getElementById('download-hf-btn').click();
+            const dl = await window.__readLastDownload();
+            if (!dl || !dl.filename.endsWith('.pdf') || !dl.ascii.startsWith('%PDF-')) {
+                throw new Error('Invalid header-footer-pdf export: ' + JSON.stringify(dl));
+            }
+            const outDoc = await window.PDFLib.PDFDocument.load(dl.bytes.slice(0));
+            if (outDoc.getPageCount() !== 3) {
+                throw new Error('Expected 3 pages after header/footer stamp, got ' + outDoc.getPageCount());
+            }
+            return { filename: dl.filename, pages: outDoc.getPageCount(), summary: document.getElementById('result-summary').textContent };
+        `,
+    },
+    {
+        slug: 'bates-numbering-pdf',
+        run: () => `
+            const f1 = await window.__makeSamplePdfFile('ExhibitA.pdf', 2);
+            const f2 = await window.__makeSamplePdfFile('ExhibitB.pdf', 3);
+            window.__feedFiles('#bates-file-input', [f1, f2]);
+            await window.__waitForVisible('#bates-workspace');
+            await new Promise((r) => setTimeout(r, 300));
+
+            const prefix = document.getElementById('bates-prefix');
+            const startNum = document.getElementById('bates-start-number');
+            const digits = document.getElementById('bates-digits');
+            const caseHdr = document.getElementById('bates-case-header');
+            prefix.value = 'LIT-';
+            startNum.value = '100';
+            digits.value = '5';
+            caseHdr.value = 'CONFIDENTIAL DISCOVERY';
+            prefix.dispatchEvent(new Event('input', { bubbles: true }));
+
+            const spanText = document.getElementById('bates-span-badge').textContent || '';
+            if (!spanText.includes('LIT-00100') || !spanText.includes('LIT-00104')) {
+                throw new Error('Expected continuous Bates span LIT-00100..LIT-00104, got: ' + spanText);
+            }
+
+            document.getElementById('bates-submit-btn').click();
+            await window.__waitForVisible('#result-view', 30000);
+            document.getElementById('download-bates-btn').click();
+            const dl = await window.__readLastDownload();
+            if (!dl || !dl.filename.endsWith('.zip') || !dl.mime.includes('zip')) {
+                throw new Error('Expected ZIP archive for multi-file Bates export, got: ' + JSON.stringify(dl));
+            }
+            const zip = await window.JSZip.loadAsync(dl.bytes.slice(0));
+            const names = Object.keys(zip.files).filter((n) => n.endsWith('.pdf'));
+            if (names.length !== 2) {
+                throw new Error('Expected 2 Bates PDFs inside ZIP, got: ' + JSON.stringify(names));
+            }
+            return { zipName: dl.filename, entries: names, spanText };
+        `,
+    },
+    {
+        slug: 'n-up-pdf',
+        run: () => `
+            const f = await window.__makeSamplePdfFile('Slides.pdf', 5);
+            window.__feedFiles('#nup-file-input', [f]);
+            await window.__waitForVisible('#nup-workspace');
+            await new Promise((r) => setTimeout(r, 250));
+
+            document.getElementById('nup-grid-4').click();
+            document.getElementById('nup-draw-borders').click();
+            await new Promise((r) => setTimeout(r, 150));
+
+            document.getElementById('nup-submit-btn').click();
+            await window.__waitForVisible('#result-view', 25000);
+            document.getElementById('download-nup-btn').click();
+            const dl = await window.__readLastDownload();
+            if (!dl || !dl.filename.endsWith('.pdf') || !dl.ascii.startsWith('%PDF-')) {
+                throw new Error('Invalid n-up-pdf export');
+            }
+            const outDoc = await window.PDFLib.PDFDocument.load(dl.bytes.slice(0));
+            if (outDoc.getPageCount() !== 2) {
+                throw new Error('Expected 5 pages at 4-up to impose onto 2 sheets, got ' + outDoc.getPageCount());
+            }
+            return { filename: dl.filename, sheets: outDoc.getPageCount() };
+        `,
+    },
+    {
+        slug: 'resize-pdf',
+        run: () => `
+            const f = await window.__makeSamplePdfFile('LetterSized.pdf', 2);
+            window.__feedFiles('#resize-file-input', [f]);
+            await window.__waitForVisible('#resize-workspace');
+            await new Promise((r) => setTimeout(r, 250));
+
+            // Switch to Add Margins mode and apply asymmetric margins on all pages
+            document.getElementById('resize-mode-margins').click();
+            await window.__waitForVisible('#resize-margins-panel');
+            document.getElementById('margin-top').value = '50';
+            document.getElementById('margin-left').value = '40';
+            document.getElementById('margin-top').dispatchEvent(new Event('input', { bubbles: true }));
+
+            document.getElementById('resize-submit-btn').click();
+            await window.__waitForVisible('#result-view', 25000);
+            document.getElementById('download-resize-btn').click();
+            const dl = await window.__readLastDownload();
+            if (!dl || !dl.filename.endsWith('.pdf') || !dl.ascii.startsWith('%PDF-')) {
+                throw new Error('Invalid resize-pdf export');
+            }
+            const outDoc = await window.PDFLib.PDFDocument.load(dl.bytes.slice(0));
+            const sz = outDoc.getPage(0).getSize();
+            if (outDoc.getPageCount() !== 2 || sz.width < 650 || sz.height < 850) {
+                throw new Error('Expected expanded page dimensions with added margins, got: ' + JSON.stringify(sz));
+            }
+            return { filename: dl.filename, width: Math.round(sz.width), height: Math.round(sz.height) };
+        `,
+    },
+    {
+        slug: 'flip-pdf',
+        run: () => `
+            const f = await window.__makeSamplePdfFile('MirrorMe.pdf', 3);
+            window.__feedFiles('#flip-file-input', [f]);
+            await window.__waitForVisible('#flip-workspace');
+            await new Promise((r) => setTimeout(r, 300));
+
+            document.getElementById('flip-scope-odd').click();
+            await new Promise((r) => setTimeout(r, 150));
+            const countTxt = document.getElementById('flip-count-badge').textContent || '';
+            if (!countTxt.includes('2 of 3')) {
+                throw new Error('Expected odd scope to select 2 of 3 pages, got: ' + countTxt);
+            }
+
+            document.getElementById('flip-submit-btn').click();
+            await window.__waitForVisible('#result-view', 25000);
+            document.getElementById('download-flip-btn').click();
+            const dl = await window.__readLastDownload();
+            if (!dl || !dl.filename.endsWith('.pdf') || !dl.ascii.startsWith('%PDF-')) {
+                throw new Error('Invalid flip-pdf export');
+            }
+            const outDoc = await window.PDFLib.PDFDocument.load(dl.bytes.slice(0));
+            if (outDoc.getPageCount() !== 3) {
+                throw new Error('Expected 3 pages after flipping odd pages, got ' + outDoc.getPageCount());
+            }
+            return { filename: dl.filename, countTxt };
+        `,
+    },
+    {
+        slug: 'edit-pdf-metadata',
+        run: () => `
+            const { PDFDocument, PDFName } = window.PDFLib;
+            const srcDoc = await PDFDocument.create();
+            srcDoc.addPage([400, 500]);
+            srcDoc.setTitle('Confidential Draft');
+            srcDoc.setAuthor('Jordan Lee');
+            srcDoc.setSubject('Board Review');
+            srcDoc.setKeywords(['board', 'private']);
+            srcDoc.setCreator('Custom Editor');
+            srcDoc.setProducer('LegacyProducer 1.0');
+            srcDoc.catalog.set(PDFName.of('Metadata'), srcDoc.context.stream('<x:xmpmeta/>'));
+            const srcBytes = await srcDoc.save({ updateMetadata: false });
+            const f = new File([srcBytes], 'PrivateDoc.pdf', { type: 'application/pdf' });
+
+            window.__feedFiles('#meta-file-input', [f]);
+            await window.__waitForVisible('#meta-workspace');
+            await new Promise((r) => setTimeout(r, 150));
+
+            if (document.getElementById('meta-producer').value !== 'LegacyProducer 1.0') {
+                throw new Error('Expected preserved Producer field, got: ' + document.getElementById('meta-producer').value);
+            }
+            if (!(document.getElementById('meta-diag-xmp').textContent || '').includes('Present')) {
+                throw new Error('Expected XMP Metadata indicator to show Present');
+            }
+
+            document.getElementById('meta-strip-btn').click();
+            await window.__waitForVisible('#result-view', 25000);
+            document.getElementById('download-meta-btn').click();
+            const dl = await window.__readLastDownload();
+            if (!dl || !dl.filename.endsWith('.pdf') || !dl.ascii.startsWith('%PDF-')) {
+                throw new Error('Invalid edit-pdf-metadata export');
+            }
+            const cleanDoc = await PDFDocument.load(dl.bytes.slice(0), { updateMetadata: false });
+            if (cleanDoc.getTitle() !== undefined || cleanDoc.getAuthor() !== undefined || cleanDoc.getProducer() !== undefined) {
+                throw new Error('Expected all Info metadata fields stripped');
+            }
+            if (cleanDoc.catalog.has(PDFName.of('Metadata'))) {
+                throw new Error('Expected XMP Metadata stream deleted from catalog');
+            }
+            return { filename: dl.filename, titleAfter: cleanDoc.getTitle() ?? null, producerAfter: cleanDoc.getProducer() ?? null };
+        `,
+    },
+    {
+        slug: 'pdf-bookmarks',
+        run: () => `
+            const { PDFDocument, PDFName } = window.PDFLib;
+            const f = await window.__makeSamplePdfFile('Handbook.pdf', 3);
+            window.__feedFiles('#bm-file-input', [f]);
+            await window.__waitForVisible('#bm-workspace');
+            await new Promise((r) => setTimeout(r, 250));
+
+            document.getElementById('bm-add-top-btn').click();
+            document.getElementById('bm-add-top-btn').click();
+            await new Promise((r) => setTimeout(r, 100));
+
+            const titles = document.querySelectorAll('.bm-title-input');
+            const pages = document.querySelectorAll('.bm-page-input');
+            if (titles.length < 2 || pages.length < 2) {
+                throw new Error('Expected 2 newly added bookmark rows');
+            }
+            titles[0].value = 'Overview \u2014 Intro';
+            titles[0].dispatchEvent(new Event('input', { bubbles: true }));
+            titles[1].value = 'Section 2 Appendix';
+            titles[1].dispatchEvent(new Event('input', { bubbles: true }));
+            pages[1].value = '3';
+            pages[1].dispatchEvent(new Event('change', { bubbles: true }));
+
+            document.getElementById('bm-submit-btn').click();
+            await window.__waitForVisible('#result-view', 25000);
+            document.getElementById('download-bm-btn').click();
+            const dl = await window.__readLastDownload();
+            if (!dl || !dl.filename.endsWith('.pdf') || !dl.ascii.startsWith('%PDF-')) {
+                throw new Error('Invalid pdf-bookmarks export');
+            }
+            const outDoc = await PDFDocument.load(dl.bytes.slice(0));
+            if (!outDoc.catalog.has(PDFName.of('Outlines'))) {
+                throw new Error('Expected saved catalog to contain /Outlines');
+            }
+            const pageMode = outDoc.catalog.get(PDFName.of('PageMode'));
+            if (!pageMode || pageMode.encodedName !== '/UseOutlines') {
+                throw new Error('Expected /PageMode /UseOutlines, got: ' + pageMode?.encodedName);
+            }
+            return { filename: dl.filename, outlinesCount: document.getElementById('bm-count-badge').textContent };
+        `,
+    },
+    {
+        slug: 'repair-pdf',
+        run: () => `
+            const cleanFile = await window.__makeSamplePdfFile('Healthy.pdf', 2);
+            const rawBuf = new Uint8Array(await cleanFile.arrayBuffer());
+            const nl = String.fromCharCode(10);
+            let rawAscii = '';
+            for (let i = 0; i < rawBuf.length; i++) rawAscii += String.fromCharCode(rawBuf[i]);
+            const cutIdx = rawAscii.lastIndexOf('xref');
+            const truncated = cutIdx > 0 ? rawAscii.slice(0, cutIdx) : rawAscii;
+            const corruptedStr = truncated + 'xref' + nl + '0 1' + nl + 'startxref' + nl + '9999999' + nl + '%%EOF' + nl;
+            const corruptBytes = new Uint8Array(corruptedStr.length);
+            for (let i = 0; i < corruptedStr.length; i++) corruptBytes[i] = corruptedStr.charCodeAt(i) & 0xff;
+            const brokenFile = new File([corruptBytes], 'CorruptXref.pdf', { type: 'application/pdf' });
+
+            window.__feedFiles('#repair-file-input', [brokenFile]);
+            await window.__waitForVisible('#repair-workspace');
+            await new Promise((r) => setTimeout(r, 150));
+
+            document.getElementById('repair-submit-btn').click();
+            await window.__waitForVisible('#result-view', 40000);
+            document.getElementById('download-repair-btn').click();
+            const dl = await window.__readLastDownload();
+            if (!dl || !dl.filename.endsWith('.pdf') || !dl.ascii.startsWith('%PDF-')) {
+                throw new Error('Invalid repair-pdf export');
+            }
+            const outDoc = await window.PDFLib.PDFDocument.load(dl.bytes.slice(0));
+            if (outDoc.getPageCount() !== 2) {
+                throw new Error('Expected 2 recovered pages from damaged XRef PDF, got ' + outDoc.getPageCount());
+            }
+            return { filename: dl.filename, method: document.getElementById('diag-method').textContent, pages: outDoc.getPageCount() };
+        `,
+    },
 ];
 
 async function run() {

@@ -78,10 +78,10 @@ $pageMeta = $pageMeta ?? [];
                 <!-- Desktop Category Navigation with Dropdowns -->
                 <?php
                 $navCategories = [
-                    ['label' => 'Organize', 'category' => 'Organize', 'align' => 'left-0', 'wide' => true],
-                    ['label' => 'Convert', 'category' => 'Convert', 'align' => 'left-0', 'wide' => false],
-                    ['label' => 'Security', 'category' => 'Optimize & Security', 'align' => 'right-0', 'wide' => true],
-                    ['label' => 'Edit & OCR', 'category' => 'Edit & OCR', 'align' => 'right-0', 'wide' => false],
+                    ['label' => 'Organize', 'category' => 'Organize', 'align' => 'left-0'],
+                    ['label' => 'Convert', 'category' => 'Convert', 'align' => 'left-0'],
+                    ['label' => 'Security', 'category' => 'Optimize & Security', 'align' => 'right-0'],
+                    ['label' => 'Edit & OCR', 'category' => 'Edit & OCR', 'align' => 'right-0'],
                 ];
                 ?>
                 <nav class="hidden md:flex items-center space-x-1 lg:space-x-2 text-sm font-medium" aria-label="Primary tool categories">
@@ -89,6 +89,7 @@ $pageMeta = $pageMeta ?? [];
                     <?php foreach ($navCategories as $navItem):
                         $catTools = array_filter(get_tools_by_category($navItem['category']), static fn($t) => ($t['status'] ?? '') === 'active');
                         $catSlug = strtolower($navItem['category']);
+                        $isWide = count($catTools) > 5;
                     ?>
                         <div class="relative nav-dropdown-wrap" data-nav-dropdown>
                             <button
@@ -101,8 +102,8 @@ $pageMeta = $pageMeta ?? [];
                                 <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 transition-transform nav-dropdown-chevron"></i>
                             </button>
                             <div class="nav-dropdown-panel hidden absolute top-full <?= $navItem['align'] ?> pt-1.5 z-50">
-                                <div class="bg-white rounded-2xl border border-slate-200 shadow-xl p-2 <?= $navItem['wide'] ? 'w-[420px]' : 'w-64' ?>">
-                                    <div class="grid <?= $navItem['wide'] ? 'grid-cols-2' : 'grid-cols-1' ?> gap-1">
+                                <div class="bg-white rounded-2xl border border-slate-200 shadow-xl p-2 <?= $isWide ? 'w-[420px]' : 'w-64' ?>">
+                                    <div class="grid <?= $isWide ? 'grid-cols-2' : 'grid-cols-1' ?> gap-1">
                                         <?php foreach ($catTools as $tSlug => $toolItem): ?>
                                             <a
                                                 href="/<?= htmlspecialchars($tSlug, ENT_QUOTES, 'UTF-8') ?>/"
